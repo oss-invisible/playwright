@@ -11,6 +11,10 @@ receives is noted in order until a last navigation to a page of the probe, then 
     parent_commits.py copy <engine folder> <folder of the copies>
     parent_commits.py run <arm> <exe> <out.json>          (INVISIBLE_SEAL_FILE: the seal of that copy)
     parent_commits.py compare <folder of the out.json> <arm> <arm> [<arm> <arm> ...]
+    parent_commits.py tally <folder of the out.json> <arm> <arm>
+
+With ``E1_ERRORS=1`` only the scenes of a navigation that fails run, twenty times each, and after its end every scene goes on listening for a
+second (a time of the probe): what one arm is told late is not read as never told. ``tally`` counts them.
 
 Only rows that start with TRIAL leave the machine: names of files, of scenarios and of events, and addresses of the probe's own server.
 """
@@ -24,6 +28,7 @@ import sys
 import threading
 import time
 import zipfile
+from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -36,6 +41,10 @@ LIMIT = 20000  # ms, of every wait of a scenario
 SHORT = 5000  # ms, of a wait for what the driver of today may never say (a load state of an error page)
 MANY = 20  # the rounds of the scenarios that differ from one run to the next, on Linux
 BAD = {"port": "http://127.0.0.1:25/", "noname": "http://no-such-name.invalid/"}
+ERRORS = os.environ.get("E1_ERRORS") == "1"
+ERROR_SCENES = ("port", "empty", "noname", "frame-noname", "frame-port", "two-failures", "reload-failed")
+ERROR_ROUNDS = 20
+AFTER = 1000  # ms, that a scene of a failed navigation goes on listening after its end
 
 
 # ------------------------------------------------------------------------------------------------ the copies
@@ -435,6 +444,8 @@ SCENARIOS = {
 
 
 def rounds_of(name):
+    if ERRORS:
+        return ERROR_ROUNDS if name in ERROR_SCENES else 0
     return MANY if name == "blank-init" and os.name != "nt" else ROUNDS
 
 
@@ -473,7 +484,7 @@ def run(arm: str, exe: str, out: str) -> int:
     with InvisiblePlaywright(seed=42, pin={"screen.width": 1920, "screen.height": 1080, "screen.dpr": 1.0}, binary_path=exe,
                              headless=True, humanize=False) as browser:
         unopened = 0
-        for round_ in range(MANY):
+        for round_ in range(max(MANY, ERROR_ROUNDS)):
             for name, scenario in SCENARIOS.items():
                 if round_ >= rounds_of(name):
                     continue
@@ -520,6 +531,10 @@ def run(arm: str, exe: str, out: str) -> int:
                     if "new_page" in str(error):
                         unopened += 1
                         print("TRIAL " + json.dumps({"arm": arm, "scenario": name, "no new page": tidy((str(error).splitlines() or [""])[0])}))
+                if ERRORS:
+                    with contextlib.suppress(Exception):
+                        add("= url at once: " + tidy(short(page.url)))
+                        page.wait_for_timeout(AFTER)
                 try:
                     add("= url: " + tidy(short(page.url)))
                     # the cut: what the client receives before the request of a last page is of the scenario
@@ -538,7 +553,7 @@ def run(arm: str, exe: str, out: str) -> int:
         for line in file.read_text("utf-8").splitlines():
             if '"probe"' in line:
                 probes.append(json.loads(line)["detail"])
-    for detail in probes[: len(probes) // ROUNDS + 1]:
+    for detail in [] if ERRORS else probes[: len(probes) // ROUNDS + 1]:
         detail["url"] = short(detail.get("url"))
         detail.pop("frameId", None)
         print("TRIAL channel " + json.dumps(detail))
@@ -580,6 +595,42 @@ def compare(out: str, *pairs: str) -> int:
     return 0
 
 
+def tally(out: str, *arms: str) -> int:
+    """Every scene of a failed navigation, line by line: in how many rounds each arm is told a line how many times; how many times an error is
+    given before the ``navigated`` of the page that failed; and every order the rounds came in, with how many rounds had it. The console is
+    left out."""
+    results = {arm: json.loads((Path(out) / (arm + ".json")).read_text("utf-8")) for arm in arms}
+
+    def kept(events):
+        return [e for e in events if not e.startswith("console ")]
+
+    for name in ERROR_SCENES:
+        runs = {arm: [kept(events) for events in results[arm].get(name, [])] for arm in arms}
+        print("TRIAL " + json.dumps({"errors of": name, "rounds": {arm: len(side) for arm, side in runs.items()}}))
+        for line in sorted({e for side in runs.values() for events in side for e in events}):
+            told = {}
+            for arm, side in runs.items():
+                times = Counter(events.count(line) for events in side)
+                told[arm] = " ".join(f"{n}x{times[n]}" for n in sorted(times))
+            mark = "same" if len(set(told.values())) == 1 else "DIFF"
+            print(f"TRIAL count {name} | {mark} | " + " | ".join(f"{arm} {told[arm]}" for arm in arms) + f" | {line}")
+        for arm, side in runs.items():
+            before, after = Counter(), Counter()
+            for events in side:
+                seen = 0
+                for event in events:
+                    if event.startswith("navigated main ") and not event.endswith(("/plain", "/a")):
+                        seen += 1
+                    elif event.startswith("=") and " raised" in event:
+                        word = event[2:].split(" raised")[0]
+                        (after if seen else before)[word] += 1
+                        seen = 0
+            print("TRIAL " + json.dumps({"errors of": name, "arm": arm, "error given before navigated": dict(before), "after it": dict(after)}))
+            for order, times in Counter(tuple(events) for events in side).most_common():
+                print(f"TRIAL order {name} {arm} x{times} | " + " | ".join(e[:70] for e in order))
+    return 0
+
+
 if __name__ == "__main__":
     what, *rest = sys.argv[1:]
-    sys.exit({"copy": copy, "run": run, "compare": compare}[what](*rest))
+    sys.exit({"copy": copy, "run": run, "compare": compare, "tally": tally}[what](*rest))

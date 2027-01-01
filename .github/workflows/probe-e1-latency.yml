@@ -1,11 +1,10 @@
 name: probe-e1-latency
 
-# The frames said by the parent process alone: what a client is told of every kind of navigation, by the driver of today and by that form, on one
-# engine; and the same form with the window of newPage given no address.
-
+# The scenes of a navigation that fails, twenty times each, by the driver of today and by the form in which only the parent says where the frames
+# are; each scene goes on listening for a second after its end, so that what one arm is told late is not read as never told.
 on:
   push:
-    branches: [probe/e1-parent-commits]
+    branches: [probe/e1-errors]
 
 permissions:
   contents: read
@@ -24,6 +23,7 @@ env:
   # where the texts of the copy are, in the engine's repository
   VARIANTS_SHA: eee39e6f44e2f12aefbc2844c86d6001d2efc55f
   MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
+  E1_ERRORS: "1"
 
 jobs:
   commits:
@@ -170,8 +170,8 @@ jobs:
         run: |
           cd wrapper
           python tests/_runner_animations.py
-      - name: What the client is told of every navigation
-        timeout-minutes: 45
+      - name: What the client is told of a navigation that fails
+        timeout-minutes: 50
         shell: bash
         run: |
           set -uo pipefail
@@ -179,13 +179,13 @@ jobs:
           mkdir out
           : > probe.log
           failed=0
-          for arm in today form form-nouri; do
+          for arm in today form; do
             exe="$COPIES/$arm/$ENGINE_NAME"
             cmd=(python probe/e1/parent_commits.py run "$arm" "$exe" "out/$arm.json")
             if [ "$RUNNER_OS" = Windows ]; then
-              INVISIBLE_SEAL_FILE="$HERE\\$arm.seal.json" timeout 14m "${cmd[@]}" > "$arm.out" 2>&1
+              INVISIBLE_SEAL_FILE="$HERE\\$arm.seal.json" timeout 20m "${cmd[@]}" > "$arm.out" 2>&1
             else
-              INVISIBLE_SEAL_FILE="$HERE/$arm.seal.json" timeout 14m dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$arm.out" 2>&1
+              INVISIBLE_SEAL_FILE="$HERE/$arm.seal.json" timeout 20m dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$arm.out" 2>&1
             fi
             code=$?
             grep '^TRIAL ' "$arm.out" | cut -c1-300 | tee -a probe.log
@@ -195,43 +195,12 @@ jobs:
               grep -aE '^(  File "[^"]+", line [0-9]+|[A-Za-z_.]+(Error|Exception|Reference)\b)' "$arm.out" | cut -c1-200 | tail -n 30
             fi
           done
-          python probe/e1/parent_commits.py compare out today form form form-nouri > compare.out 2>&1
+          python probe/e1/parent_commits.py tally out today form > compare.out 2>&1
           code=$?
-          grep '^TRIAL ' compare.out | cut -c1-300 >> probe.log
-          grep -E '"verdict"|"first of"|"missing"|^TRIAL diff ' compare.out | cut -c1-300
+          grep '^TRIAL ' compare.out | cut -c1-2500 >> probe.log
+          grep -E '"errors of"|^TRIAL count .*\| DIFF \|' compare.out | cut -c1-300
           echo "TRIAL rows: $(wc -l < probe.log)"
           [ "$code" = 0 ] && [ "$failed" = 0 ]
-      - name: The package's tests of a navigation, on both
-        if: always()
-        timeout-minutes: 25
-        shell: bash
-        # the fixture of the session signs the key of the tracking laboratory: without it the engine refuses the launch
-        env:
-          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
-        run: |
-          set -uo pipefail
-          set +e
-          name="$ENGINE_NAME"
-          # the stock browser of the test that counts what is told of a blank frame
-          python -m playwright install firefox > /dev/null 2>&1 || echo "TRIAL e2e no stock browser" | tee -a probe.log
-          for arm in today form; do
-            export INVPW_BINARY_PATH="$COPIES/$arm/$name" STEALTHFOX_E2E_BINARY="$COPIES/$arm/$name"
-            if [ "$RUNNER_OS" = Windows ]; then export INVISIBLE_SEAL_FILE="$HERE\\$arm.seal.json"; else export INVISIBLE_SEAL_FILE="$HERE/$arm.seal.json"; fi
-            cmd=(python -m pytest tests/test_goto_answers_an_error_status_with_no_body_e2e.py tests/test_a_goto_to_a_refused_port_ends_with_its_reason_e2e.py tests/test_a_blank_frame_is_told_once_as_on_stock_e2e.py tests/test_a_page_that_moves_on_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures --junitxml="$RUNNER_TEMP/$arm.xml")
-            (
-              cd wrapper
-              if [ "$RUNNER_OS" = Windows ]; then
-                timeout 11m "${cmd[@]}" > "$RUNNER_TEMP/$arm.pytest" 2>&1
-              else
-                timeout 11m dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/$arm.pytest" 2>&1
-              fi
-            )
-            python probe/e1/f537.py outcomes "$arm" "$RUNNER_TEMP/$arm.xml" > rows.out 2>&1 || echo "TRIAL e2e $arm no report" >> rows.out
-            grep '^TRIAL ' rows.out | cut -c1-300 | tee -a probe.log
-            grep -aE '^E +([A-Za-z_.]*(Error|Exception)|assert )' "$RUNNER_TEMP/$arm.pytest" | sort | uniq -c | head -n 12 | cut -c1-260 | sed "s/^/TRIAL e2e $arm error /" | tee -a probe.log || true
-          done
-          # the step reports, it does not judge: the rows say what passed
-          true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
