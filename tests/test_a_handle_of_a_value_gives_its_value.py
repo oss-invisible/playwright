@@ -114,5 +114,5 @@ def test_the_properties_are_one_question_to_the_engine(page, engine, handle, ask
     assert [one["name"] for one in answer["properties"]] == ["b", "a", "n"]
     b, a, n = (page.server._objects[one["value"]["guid"]] for one in answer["properties"])
     assert b.remote == {"value": 1} and (a.world, a.object_id) == ("caller", "o-2")
-    assert (n.world, n.object_id) == ("utility", "moved-n-3")
-    assert [one for _, one in engine.of("release") if one != "n-3"] == released
+    assert (n.world, n.object_id, engine.of("adopt")) == ("caller", "n-3", [])  # born where the code ran, as stock's
+    assert [one for _, one in engine.of("release")] == released

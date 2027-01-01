@@ -66,7 +66,7 @@ def world(monkeypatch):
     frame = _put(server, FrameDispatcher, "frame@1", seen, monkeypatch,
                  ("op_goto", "op_click", "op_fill", "op_wait_for_selector"), page=page)
     _put(server, ElementHandleDispatcher, "handle@1", seen, monkeypatch,
-         ("op_click",), frame=frame)
+         ("op_click",), frame=frame, world="utility")
     return server, seen
 
 

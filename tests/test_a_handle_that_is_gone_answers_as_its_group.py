@@ -227,9 +227,16 @@ def test_a_primitive_answers_from_itself(page, method, removed):
 
 
 def test_a_primitive_of_the_callers_code_keeps_its_world(page):
+    """The world is the one the code was sent to, read before it runs: after it, the frame may be gone."""
     page.injected.caller_context.return_value = "world-old"
-    handle = run_blocking(page.frame._handle_of({"value": 7}))
-    assert handle.context == "world-old"
+
+    def ran(*_args, **_kwargs):
+        page.injected.caller_context.return_value = "world-new"
+        return {"value": 7}
+
+    page.injected.evaluate_raw.side_effect = ran
+    answer = _call(page, page.frame, "evaluateExpressionHandle", {"expression": "7"})
+    assert page.server._objects[answer["handle"]["guid"]].context == "world-old"
 
 
 def test_a_value_handle_runs_in_the_world_it_was_born_in(page):
@@ -246,7 +253,7 @@ def test_a_value_handle_runs_in_the_world_it_was_born_in(page):
                            ("jsonValue", {}), ("getProperty", {"name": "a"}), ("getPropertyList", {}), ("dispose", {})):
         _call(page, handle, method, params)
     assert {c.args[0] for c in page.injected.evaluate_raw.call_args_list} == {"world-old"}
-    assert {c.args[0] for c in page.injected.call_raw.call_args_list} <= {"world-old"}
+    assert {c.args[0] for c in page.injected.call_raw.call_args_list} == {"world-old"}
     assert {c.args[0] for c in page.injected.properties.call_args_list} == {"world-old"}
     assert [c.args[0] for c in page.injected.by_value.call_args_list] == ["world-old"]
     assert ("world-old", "obj-5") in [c.args for c in page.injected.release.call_args_list]

@@ -18,8 +18,7 @@ from invisible_playwright._juggler.dispatcher import ProtocolException
 pytestmark = pytest.mark.unit
 
 
-def _a_handle(remote):
-    yield from ()
+def _a_handle(remote, context):
     return SimpleNamespace(channel={"guid": "h"})
 
 
@@ -28,6 +27,8 @@ def _run(monkeypatch, params, *, truthy_on, timeout=30.0):
     pauses, turns = [], []
 
     class Predicate:
+        context = "the-world"
+
         def __init__(self, *args, **kwargs):
             pass
 

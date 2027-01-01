@@ -488,8 +488,13 @@ def test_evaluate_expression_handle_that_returns_a_node_hands_back_the_element(p
     world.call_raw.return_value = {"objectId": "node-9", "type": "object", "subtype": "node"}
     world.adopt.return_value = "u-9"
     answer = element.call("evaluateExpressionHandle", {"expression": "e => e.firstChild", "isFunction": True, "arg": arg({"v": "null"})})
-    world.adopt.assert_called_once_with("main", "node-9")
     made = handle_of(page, answer["handle"])
+    world.adopt.assert_not_called()                        # the handle is made of the answer and nothing else, as stock's
+    assert made.object_id == "node-9" and made.world == "caller"
+    for _ in range(2):                                     # adopted by the first element method, once
+        made.call("dispatchEvent", {"type": "focus", "eventInit": arg({"v": "undefined"})})
+    world.adopt.assert_called_once_with("main", "node-9")
+    assert [c.kwargs["element_id"] for c in page.actions.dispatch_event.call_args_list] == ["u-9", "u-9"]
     assert made.object_id == "u-9" and made.world == "utility"
 
 

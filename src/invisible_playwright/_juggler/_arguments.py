@@ -347,6 +347,8 @@ class Argument:
         if frame is None:
             raise missing
         frame_id = frame.frame_id
+        if frame_id != self.frame_id and getattr(handle, "world", "utility") == "caller":
+            handle._for_an_element()  # a node crosses to another frame from the utility world
         if getattr(handle, "world", "utility") == "caller":
             if not handle.object_id:
                 return ("inline", self._primitive(handle.remote or {}))

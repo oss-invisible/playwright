@@ -766,7 +766,7 @@ class _Predicate:
         when not; a falsy object is released here. `ContextDestroyed` passes
         through, and any other failure releases the function first."""
         injected = self.injected
-        context = yield from _caller_world(injected, self.frame_id)
+        context = self.context = yield from _caller_world(injected, self.frame_id)
         try:
             if self.function is None or self.function[0] != context:
                 self.function = None
@@ -974,6 +974,10 @@ def _says_gone(row: tuple, failure: BaseException) -> bool:
     return (isinstance(failure, EvaluationError) and "error:notconnected" in str(failure)) or str(failure) == _NOT_ATTACHED
 
 
+#: The methods of a handle that run where it was born; every other one is of an element.
+_OF_ANY_HANDLE = frozenset({"dispose", "evaluateExpression", "evaluateExpressionHandle", "jsonValue", "getProperty", "getPropertyList"})
+
+
 class ElementHandleDispatcher(Dispatcher):
     TYPE = "ElementHandle"
     #: The methods answered on the worker that takes them, each with why (`Dispatcher.AT_ONCE`); every other one of METHODS answers later.
@@ -1047,6 +1051,7 @@ class ElementHandleDispatcher(Dispatcher):
                  context: Optional[str] = None) -> None:
         self.frame = frame
         self.object_id = object_id
+        self._born_as = ""
         # The caller's world a "caller" handle was born in: a handle of a
         # world that has gone is not the caller's to use any more.
         self.context = context
@@ -1057,8 +1062,9 @@ class ElementHandleDispatcher(Dispatcher):
         # runs there. Almost every handle is born in the utility world, where
         # the rest of this server lives. A value the CALLER'S code produced in
         # its own world is made into a handle by
-        # `FrameDispatcher._handle_of`: a node is adopted into
-        # utility, anything else stays "caller". An objectId is not portable between
+        # `FrameDispatcher._handle_of` and stays "caller", a node too: it is
+        # adopted into utility by `_for_an_element`, at the first method of an
+        # element. An objectId is not portable between
         # worlds, and until 0.36.0 only `json_value` read this field: every
         # other operation on an `evaluate_handle` or `wait_for_function` result
         # asked the utility world about an objectId it had never seen and
@@ -1096,7 +1102,21 @@ class ElementHandleDispatcher(Dispatcher):
         """What this handle of the caller's world holds, as an argument of a call there: its object, or the plain value the engine gave."""
         return {"objectId": self.object_id} if self.object_id else _argument_of(self.remote)
 
+    def _for_an_element(self) -> None:
+        """A node of the caller's world, adopted into the utility one for the element method about to run, as stock adopts on use.
+        The caller's objectId is kept until the handle is disposed: a second call may be adopting it at this moment."""
+        if self.world != "caller" or self.remote.get("subtype") != "node":
+            return
+        held, born = self.object_id, self._born_as  # in this order: another call may be moving the handle
+        born = born or held
+        adopted = self.injected.adopt(self.frame.frame_id, born)
+        if not adopted:
+            raise ProtocolException("the node the expression returned could not be handed back")
+        self._born_as, self.object_id, self.world = born, adopted, "utility"
+
     def op_dispose(self, params: Dict) -> Any:
+        if self._born_as:
+            self.injected.release(self.context, self._born_as)
         if self.world == "caller":
             if self.object_id:
                 self.injected.release(self.context, self.object_id)
@@ -1184,7 +1204,8 @@ class ElementHandleDispatcher(Dispatcher):
         return run_blocking(self._evaluate_handle(params))
 
     def _evaluate_handle(self, params: Dict):
-        return {"handle": (yield from self.frame._handle_of((yield from self._returned(params)))).channel}
+        context = self.context if self.world == "caller" else (yield from _caller_world(self.injected, self.frame.frame_id))
+        return {"handle": self.frame._handle_of((yield from self._returned(params)), context).channel}
 
     def _returned(self, params: Dict):
         """The RemoteObject of what the caller's function answers of this handle."""
@@ -1200,7 +1221,7 @@ class ElementHandleDispatcher(Dispatcher):
 
     def chain_for(self, method: str, params: Dict) -> Optional[tuple]:
         chain = {"evaluateExpression": self._evaluate, "evaluateExpressionHandle": self._evaluate_handle,
-                 "querySelector": functools.partial(self.frame._query_selector_chain, root=self.object_id)}.get(method)
+                 "querySelector": lambda params: self.frame._query_selector_chain(params, root=self.object_id)}.get(method)
         return None if chain is None else (self.frame, functools.partial(self._or_gone, method, functools.partial(chain, params)))
 
     # ── a handle whose node, document or frame is gone ──────────────────────
@@ -1213,6 +1234,8 @@ class ElementHandleDispatcher(Dispatcher):
         if self.frame.detached:
             return self._gone(row)
         try:
+            if method not in _OF_ANY_HANDLE:
+                self._for_an_element()
             return super().call(method, params)
         except Exception as failure:
             if not _says_gone(row, failure):
@@ -1224,6 +1247,8 @@ class ElementHandleDispatcher(Dispatcher):
         if self.frame.detached:
             return self._gone(row)
         try:
+            if method not in _OF_ANY_HANDLE and self.world == "caller":
+                yield Blocking(self._for_an_element)
             return (yield from chain())
         except Exception as failure:
             if not _says_gone(row, failure):
@@ -1366,7 +1391,7 @@ class ElementHandleDispatcher(Dispatcher):
         made = yield from self._returned({"expression": _ONE_PROPERTY, "arg": {"value": {"s": name}, "handles": []}})
         try:
             (found,) = yield Blocking(functools.partial(self.injected.properties, context, made["objectId"]))
-            return {"handle": (yield from self.frame._handle_of(found["value"])).channel}
+            return {"handle": self.frame._handle_of(found["value"], context).channel}
         finally:
             self.injected.release(context, made["objectId"])
 
@@ -1379,7 +1404,8 @@ class ElementHandleDispatcher(Dispatcher):
         if self.world == "caller":
             if not self.object_id:
                 return {"properties": []}
-            found = yield Blocking(functools.partial(self.injected.properties, self.context, self.object_id))
+            context = self.context
+            found = yield Blocking(functools.partial(self.injected.properties, context, self.object_id))
         else:
             context = yield from _caller_world(self.injected, self.frame.frame_id)
             copy = yield Blocking(functools.partial(self.injected.node_to_caller, self.frame.frame_id, self.object_id))
@@ -1391,7 +1417,7 @@ class ElementHandleDispatcher(Dispatcher):
                 self.injected.release(context, copy)
         out = []
         for one in found:
-            out.append({"name": one["name"], "value": (yield from self.frame._handle_of(one["value"])).channel})
+            out.append({"name": one["name"], "value": self.frame._handle_of(one["value"], context).channel})
         return {"properties": out}
 
     def op_json_value(self, params: Dict) -> Any:
@@ -2448,7 +2474,7 @@ class FrameDispatcher(Dispatcher):
         return {"values": chosen or []}
 
     def _option_nodes(self, params: Dict) -> list:
-        """The objectIds `select_option(element=)` names: each a handle of this frame, its node in the utility world (`_handle_of`)."""
+        """The objectIds `select_option(element=)` names: each a handle of this frame, its node in the utility world (`_for_an_element`)."""
         nodes = []
         for index, channel in enumerate(params.get("elements") or ()):
             guid = channel.get("guid") if isinstance(channel, dict) else None
@@ -2458,6 +2484,7 @@ class FrameDispatcher(Dispatcher):
             if handle.frame is not self:
                 # the sentence of the stock server: the node lives in another document
                 raise ProtocolException("JSHandles can be evaluated only in the context they were created!")
+            handle._for_an_element()
             nodes.append(handle.object_id)
         return nodes
 
@@ -2681,29 +2708,10 @@ class FrameDispatcher(Dispatcher):
             for copy in adopted:
                 self.injected.release(context, copy)
 
-    def _handle_of(self, remote: Dict):
-        """A handle for a value the CALLER'S code produced in its world.
-        THE ONE PLACE such a handle is made [B324].
-
-        A node is adopted into the utility world, where every element read and
-        action of this server runs - the same node, as `add_script_tag` and
-        `fileChooserOpened` hand theirs back - and its caller-world objectId is
-        released. Any other object, and a primitive, stays in the caller's
-        world, and its handle's operations run there. Until 0.36.0
-        `evaluate_handle` made every result a utility handle, and
-        `wait_for_function` one of the page's world that only `json_value`
-        honoured."""
-        object_id = remote.get("objectId")
-        if object_id and remote.get("subtype") == "node":
-            adopted = yield Blocking(functools.partial(self.injected.adopt, self.frame_id, object_id))
-            if not adopted:
-                raise ProtocolException(
-                    "the node the expression returned could not be handed back")
-            self.injected.release((yield from _caller_world(self.injected, self.frame_id)), object_id)
-            return ElementHandleDispatcher(self.server, self, adopted)
-        return ElementHandleDispatcher(
-            self.server, self, object_id or "", world="caller", remote=remote,
-            context=(yield from _caller_world(self.injected, self.frame_id)))
+    def _handle_of(self, remote: Dict, context: str) -> "ElementHandleDispatcher":
+        """A handle for a value the CALLER'S code produced in `context`. THE ONE PLACE such a handle is made [B324]: of the answer
+        and nothing else, as stock makes it. A node is adopted when an element method first needs it."""
+        return ElementHandleDispatcher(self.server, self, remote.get("objectId") or "", world="caller", remote=remote, context=context)
 
     def op_wait_for_function(self, params: Dict) -> Any:
         return run_blocking(self._wait_for_function(params))
@@ -2769,7 +2777,7 @@ class FrameDispatcher(Dispatcher):
                 # it is `AttributeError: 'NoneType' object has no attribute
                 # '_object'` raised inside the client on a call that had just
                 # succeeded. It stayed hidden while the poll timed out first.
-                return {"handle": (yield from self._handle_of(remote)).channel}
+                return {"handle": self._handle_of(remote, predicate.context).channel}
             if deadline.passed():
                 predicate.release()
                 # A TimeoutError, which the client receives as Playwright's,
@@ -3491,9 +3499,10 @@ class FrameDispatcher(Dispatcher):
         return run_blocking(self._evaluate_handle(params))
 
     def _evaluate_handle(self, params: Dict):
+        context = yield from _caller_world(self.injected, self.frame_id)
         remote = yield from _callers_code(self.injected, self.frame_id, params,
-                                          by_value=False, objects=_object_lookup(self))
-        return {"handle": (yield from self._handle_of(remote)).channel}
+                                          by_value=False, objects=_object_lookup(self), context=context)
+        return {"handle": self._handle_of(remote, context).channel}
 
     def chain_for(self, method: str, params: Dict) -> Optional[tuple]:
         # A detached frame refuses in `call`, and a `repeatable` read is made again in the next world, waiting: neither is a chain.
