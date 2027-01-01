@@ -1,9 +1,7 @@
 name: probe-e1-latency
 
-# The third measure (form3: only the parent speaks, actors only on request, documents counted at their commit by the
-# core): the load of twenty frames and of a new process, the events a client hears, the test of a page that moves on,
-# and F537. The core is the one of the package plus probe/e2/core-documents.patch, in every arm; one step takes it off.
-# Every copy prints the fingerprint of its files: two equal ones are red.
+# The events of the third form once more, with an error taken as past said once by the whole process (form3o): the
+# scenes of a page that leaves and of many frames, today's package, form3o and Mozilla's release.
 
 on:
   push:
@@ -21,7 +19,7 @@ env:
   BUILD_RUN: "52180600477"
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: a10ece2e74a0afe16baac8e0244e68e142f69e55
+  VARIANTS_SHA: 5e947f19fd0b6ae33424fdbb2362382debfd1d54
   CORE_REF: d2a1b1313a30abdad9b59eba059e1d41acb919a8
   WRAPPER_REF: bb6debe258eef0cc2a13320ef563000f84dfc964
 
@@ -36,17 +34,6 @@ jobs:
         include:
           - {kind: events, scenario: events, leg: win-x86_64, machine: 1}
           - {kind: events, scenario: events, leg: linux-x86_64, machine: 1}
-          - {kind: moves, scenario: moves, leg: win-x86_64, machine: 1}
-          - {kind: moves, scenario: moves, leg: linux-x86_64, machine: 1}
-          - {kind: parts, scenario: frame-many, leg: win-x86_64, machine: 1}
-          - {kind: parts, scenario: frame-many, leg: win-x86_64, machine: 2}
-          - {kind: parts, scenario: frame-heard, leg: win-x86_64, machine: 1}
-          - {kind: parts, scenario: frame-heard, leg: win-x86_64, machine: 2}
-          - {kind: parts, scenario: long-cold, leg: win-x86_64, machine: 1}
-          - {kind: parts, scenario: long-cold, leg: win-x86_64, machine: 2}
-          - {kind: parts, scenario: long-cold, leg: linux-x86_64, machine: 1}
-          - {kind: f537, scenario: f537, leg: win-x86_64, machine: 1}
-          - {kind: f537, scenario: f537, leg: win-x86_64, machine: 2}
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -169,16 +156,16 @@ jobs:
           curl -fsSL --retry 4 -H "Authorization: Bearer $TEXTS_TOKEN" -H "Accept: application/vnd.github.raw+json" \
             -o "$texts" "https://api.github.com/repos/oss-invisible/engine/contents/probe-data/variants-form3.json?ref=$VARIANTS_SHA"
           set +e
-          VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
+          VARIANTS_ONLY="ours form3o" VARIANTS_FILE="$texts" python probe/e2/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
           code=$?
           set -e
           rm -f "$texts"
           # only lines of these two shapes may leave the machine, whatever the script wrote
-          allowed='^(VARIANT (ours|gp23|form2|form3|form3a|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp23|form2|form3|form3a) [0-9a-f]{16}|FINGERPRINT same: (ours|gp23|form2|form3|form3a)( (ours|gp23|form2|form3|form3a))+)\r?$'
+          allowed='^(VARIANT (ours|gp23|form2|form3|form3a|form3o|retail-rw): archives written 1, texts found \[[0-9, ]*\]|VARIANT retail-rw: non applicato \([A-Za-z]+\)|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|gp23|form2|form3|form3a|form3o) [0-9a-f]{16}|FINGERPRINT same: (ours|gp23|form2|form3|form3a|form3o)( (ours|gp23|form2|form3|form3a|form3o))+)\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
-          for variant in $(cd probe/e2 && python -c "import variants; print(*variants.VARIANTS)" | tr -d '\r'); do
+          for variant in ours form3o; do
             python -m invisible_core seal --binary "$copies/$variant/$exe" --tag "$SEAL_TAG" -o "$copies/$variant.seal.json"
           done
           echo "VARIANTS_DIR=$copies" >> "$GITHUB_ENV"
@@ -259,45 +246,18 @@ jobs:
         with:
           name: ${{ github.job }}-${{ matrix.scenario }}-${{ matrix.leg }}-${{ matrix.machine }}
           path: probe.log
-      - name: A short round of the events first
-        if: matrix.kind == 'events'
-        timeout-minutes: 4
-        env:
-          E2_LISTEN: "1"
-          E2_ROUNDS: "1"
-          E2_PIPE: "1"
-          E2_SCENES: cold_wlines cold_gone cold_gone_heard
-        shell: bash
-        run: |
-          set -uo pipefail
-          cmd=(timeout 200s python probe/e2/frames_events.py "$VARIANTS_DIR" ours form3 gp23 stock)
-          if [ "$RUNNER_OS" = Windows ]; then
-            "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
-          else
-            dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" "${cmd[@]}" > "$RUNNER_TEMP/smoke.out" 2>&1 || true
-          fi
-          grep '^EVENTS ' "$RUNNER_TEMP/smoke.out" | grep -vE '^EVENTS (who|chain) ' > smoke.log || true
-          cut -c1-600 smoke.log
-          echo "EVENTS rows: $(wc -l < smoke.log), trace rows: $(grep -cE '^EVENTS (who|chain) ' "$RUNNER_TEMP/smoke.out" || true)"
-          # red: a copy that did not start, or the copy under test that told nothing
-          red=0
-          if grep -q '^EVENTS launch ' smoke.log; then echo "RED launch"; red=1; fi
-          if ! grep -q '^EVENTS cold_gone_heard form3 ' smoke.log; then echo "RED no rows of form3"; red=1; fi
-          if ! grep -qE '^EVENTS pipe [a-z_]+ ours ' smoke.log; then echo "RED nothing seen on the pipe"; red=1; fi
-          [ "$red" = 0 ]
       - name: The events a client hears
-        # also after a red short round: the rows are the measure
-        if: ${{ !cancelled() && matrix.kind == 'events' }}
-        timeout-minutes: 57
+        if: matrix.kind == 'events'
+        timeout-minutes: 20
         env:
           E2_LISTEN: "1"
           E2_ROUNDS: "4"
           E2_PIPE: "1"
-          E2_SCENES: cold_init cold_eval cold_console cold_pageerror cold_websocket cold_dcl_state cold_dcl_url cold_dcl_mid cold_viewport cold_worker cold_worker_unheard cold_click cold_selector cold_object cold_syntax cold_wlines cold_timer cold_buffered cold_two cold_left cold_gone cold_left_heard cold_gone_heard cold_warn cold_warn_gone cold_warn_heard cold_warn_late dialog_line dialog_line_sub dialog_asked dialog_unasked position history written_frame many removed script nested removed_line refused
+          E2_SCENES: cold_left_heard cold_left cold_gone_heard removed_line many
         shell: bash
         run: |
           set -uo pipefail
-          cmd=(timeout 55m python probe/e2/frames_events.py "$VARIANTS_DIR" ours form3 gp23 stock)
+          cmd=(timeout 18m python probe/e2/frames_events.py "$VARIANTS_DIR" ours form3o stock)
           if [ "$RUNNER_OS" = Windows ]; then
             "${cmd[@]}" > "$RUNNER_TEMP/events.out" 2>&1 || true
           else
@@ -309,7 +269,11 @@ jobs:
           echo "EVENTS rows: $(wc -l < events.log), other lines held back: $(grep -cv '^EVENTS ' "$RUNNER_TEMP/events.out" || true)"
           echo "documents told twice on the pipe:"
           awk '$2=="pipe"{t=$NF; d=gsub(/D/,"D",t); l=gsub(/L/,"L",t); if(d>1||l>1) print}' events.log
-          [ -s events.log ]
+          # red: a copy that did not start, or the copy under test that told nothing
+          ! grep -q '^EVENTS launch ' events.log || exit 1
+          for scene in cold_left_heard cold_left cold_gone_heard removed_line many; do
+            grep -q "^EVENTS $scene form3o " events.log || { echo "RED no rows of form3o in $scene"; exit 1; }
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && matrix.kind == 'events'
         with:
