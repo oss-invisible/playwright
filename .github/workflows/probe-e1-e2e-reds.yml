@@ -20,7 +20,7 @@ env:
   BUILD_RUN: "52180600477"
   SEAL_TAG: firefox-80
   RELEASE_VERSION: "162.0.2"
-  VARIANTS_SHA: f5b5fa35f8df696c35149f8dd39c292ac73a9c59
+  VARIANTS_SHA: ac4f3a0a3b826910ecda6c6900c780e671008de4
   CORE_REF: 16121285ee660a98c6a9cc41c5e490cff9d3a67f
   WRAPPER_REF: bb6debe258eef0cc2a13320ef563000f84dfc964
 
@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: [ours, form3f]
+        arm: [ours, form3h]
         leg: [linux-x86_64, win-x86_64]
         part: [1, 2, 3, 4, 5]
     env:
@@ -135,7 +135,7 @@ jobs:
           fi
           echo "INVPW_RETAIL_FIREFOX=$release" >> "$GITHUB_ENV"
       - name: The rule of the core that goes with the form (red before, green after), on the form arm only
-        if: matrix.arm == 'form3f'
+        if: matrix.arm == 'form3h'
         shell: bash
         run: |
           set -euo pipefail
@@ -166,7 +166,7 @@ jobs:
           code=$?
           set -e
           rm -f "$texts"
-          allowed='^(VARIANT (ours|form3f): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|form3f) [0-9a-f]{16})\r?$'
+          allowed='^(VARIANT (ours|form3h): archives written 1, texts found \[[0-9, ]*\]|head: (conto ok|conto diverso|non applicato \([A-Za-z]+\))|FINGERPRINT (ours|form3h) [0-9a-f]{16})\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -213,8 +213,15 @@ jobs:
             echo "TEST $label pytest exit $?" >> ../tests.log
             python ../probe/e2/junit_lines.py "$RUNNER_TEMP/$label.xml" "$label" >> ../tests.log 2>&1 || echo "TEST $label no report" >> ../tests.log
           }
-          run parallel 11m -m "e2e and not wall_clock" -n 4 --dist loadfile --max-worker-restart 0
-          run alone 5m -m "e2e and wall_clock"
+          run parallel 9m -m "e2e and not wall_clock" -n 4 --dist loadfile --max-worker-restart 4
+          # the timed ones one file at a time, each with its own limit: one that hangs does not take the report of the others
+          all=("${files[@]}")
+          for one in "${all[@]}"; do
+            grep -q wall_clock "$one" || continue
+            files=("$one")
+            echo "TEST alone file $(basename "$one")" >> ../tests.log
+            run alone 150s -m "e2e and wall_clock"
+          done
           cd ..
           grep -E '^TEST ' tests.log | cut -c1-400
           # the step reports, it does not judge: the reds of the two arms are compared by name

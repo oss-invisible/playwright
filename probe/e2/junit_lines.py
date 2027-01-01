@@ -23,6 +23,9 @@ for case in ET.parse(sys.argv[1]).getroot().iter("testcase"):
         classes = sorted(set(re.findall(r"\b[A-Za-z_]*(?:Error|Exception|Timeout|Failed|Closed|Refused|Mismatch)\b", text)))
         files = re.findall(r"([A-Za-z0-9_]+\.py):(\d+)", text)
         said = [p for p in PHRASES if p.lower() in text.lower()]
+        # the codes of Gecko and the names of the calls of the protocol, which the client's own code has: nothing else
+        names = sorted(set(re.findall(r"NS_ERROR_[A-Z0-9_]+|\b(?:Page|Runtime|Network|Browser|Frame|ElementHandle|Locator|BrowserContext)"
+                                      r"\.[a-zA-Z_]+\b", text)))
         if not found["told"] and "BrowserType.launch" in text:
             found["told"] += 1
             # plain English words only, every other token is masked
@@ -30,8 +33,8 @@ for case in ET.parse(sys.argv[1]).getroot().iter("testcase"):
                 words = [w if re.fullmatch(r"[A-Za-z]?[a-z]+[,.:;]?|BrowserType\.launch:?|[A-Z]{2,}[,.:]?|\d{1,3}", w) else "#" for w in line.split()]
                 if any(w != "#" for w in words):
                     print("SAID %s %s" % (label, " ".join(words)[:200]))
-        extra = " %s %s classes=%s files=%s phrases=%s" % (kind.group(0) if kind else "?", ",".join("%s:%s" % hit for hit in lines[:6]),
-                                                         ",".join(classes[:8]), ",".join("%s:%s" % hit for hit in files[-6:]), "|".join(said))
+        extra = " %s %s classes=%s files=%s phrases=%s names=%s" % (kind.group(0) if kind else "?", ",".join("%s:%s" % hit for hit in lines[:6]),
+                                                         ",".join(classes[:8]), ",".join("%s:%s" % hit for hit in files[-6:]), "|".join(said), ",".join(names[:8]))
     if outcome != "passed" or "right_after_goto" in name:
         print("TEST %s %s %s%s" % (label, outcome, name, extra))
     if outcome in ("failure", "error") and "--whole" in sys.argv:
