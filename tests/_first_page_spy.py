@@ -1,9 +1,8 @@
 """The first page of a fresh profile, watched.
 
 Job 158996509412 (e2e linux, part 4): ``Browser.newPage`` of a new profile had no reply in 30 s and the job said nothing else. The next time,
-the job says by itself where the wait was: whether the window came (``Browser.attachedToTarget``) tells the wait before the window (the end of
-FirstStartup, ``StealthFirstPage.stealthBeforeFirstWindow``) from the wait after it (the end of ``ExperimentManager.onStartup``), with the last
-event of the launch, the processes and their state, the output of the parent and its log. FirstStartup itself logs nothing a test can read.
+the job says by itself where the wait was: whether the window came (``Browser.attachedToTarget``), the last event of the launch, the processes
+and their state, the output of the parent and its log.
 
 It changes no deadline and no verdict: it only prints, when the first page takes more than ``SLOW_S`` seconds or fails.
 """
