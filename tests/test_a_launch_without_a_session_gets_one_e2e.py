@@ -13,7 +13,10 @@ served browser lives in the profile the server composed, so each says the same W
 """
 from __future__ import annotations
 
+import contextlib
 import importlib
+import os
+import sys
 
 import pytest
 
@@ -156,11 +159,7 @@ def test_a_bare_launch_behind_a_proxy_is_composed_through_it(firefox_binary, mon
         "the session was not composed through the launch's proxy: %r" % measured)
 
 
-def test_the_stock_playwright_driver_reaches_the_engine_through_its_two_descriptors(firefox_binary, first_run_prefs, tmp_path):
-    """The official package as `invisible_core.config` documents it, a persistent context whose preferences are in the profile's
-    `user.js` (the engine refuses the ones a client sends, so `firefox_user_prefs` is not passed): its driver hands the pipe over
-    as descriptors 3 and 4 and sets no PW_PIPE_READ, so on Windows the engine publishes the two handles itself before the launcher
-    hands off (`toolkit/xre/StealthPipeStdio.h`); without it the launch never gets an answer."""
+def _the_stock_driver_launches_and_evaluates(firefox_binary, first_run_prefs, tmp_path):
     sync_playwright = importlib.import_module("playwright.sync_api").sync_playwright
     write_user_js = importlib.import_module("invisible_core.launch").write_user_js
     write_user_js(tmp_path, first_run_prefs)
@@ -172,3 +171,55 @@ def test_the_stock_playwright_driver_reaches_the_engine_through_its_two_descript
             assert page.evaluate("() => 6 * 7") == 42
         finally:
             context.close()
+
+
+def test_the_stock_playwright_driver_reaches_the_engine_through_its_two_descriptors(firefox_binary, first_run_prefs, tmp_path):
+    """The official package as `invisible_core.config` documents it, a persistent context whose preferences are in the profile's
+    `user.js` (the engine refuses the ones a client sends, so `firefox_user_prefs` is not passed): its driver hands the pipe over
+    as descriptors 3 and 4 and sets no PW_PIPE_READ, so on Windows the engine names the two handles itself before the launcher
+    hands off (`browser/app/winlauncher/StealthJugglerPipe.h`); without it the launch never gets an answer."""
+    _the_stock_driver_launches_and_evaluates(firefox_binary, first_run_prefs, tmp_path)
+
+
+@contextlib.contextmanager
+def _the_launcher_process_off(binary):
+    """Windows runs this exe with no launcher process while `<exe>|Browser` is 0 (`toolkit/xre/LauncherRegistryInfo.cpp`).
+    Yields a reader that says whether a launcher process ran since; the two values are put back as they were. Nothing to do
+    where there is no launcher process."""
+    if sys.platform != "win32":
+        yield lambda: False
+        return
+    import winreg
+
+    names = [os.path.abspath(binary) + suffix for suffix in ("|Launcher", "|Browser")]
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"SOFTWARE\Mozilla\Firefox\Launcher", 0, winreg.KEY_ALL_ACCESS) as key:
+        def read(name):
+            try:
+                return winreg.QueryValueEx(key, name)
+            except FileNotFoundError:
+                return None
+
+        def put(name, was):
+            if was is None:
+                with contextlib.suppress(FileNotFoundError):
+                    winreg.DeleteValue(key, name)
+            else:
+                winreg.SetValueEx(key, name, 0, was[1], was[0])
+
+        before = [read(name) for name in names]
+        try:
+            put(names[0], None)
+            put(names[1], (0, winreg.REG_QWORD))
+            yield lambda: read(names[0]) is not None
+        finally:
+            for name, was in zip(names, before):
+                put(name, was)
+
+
+def test_the_two_descriptors_reach_the_engine_with_the_launcher_process_off(firefox_binary, first_run_prefs, tmp_path):
+    """The same launch where Windows runs the exe as the browser at once (a user switched the launcher process off, or it
+    failed once): the browser then reads descriptors 3 and 4 itself (`juggler/pipe/nsRemoteDebuggingPipe.cpp`). On Linux there
+    is no launcher process and this is the launch above."""
+    with _the_launcher_process_off(firefox_binary) as a_launcher_ran:
+        _the_stock_driver_launches_and_evaluates(firefox_binary, first_run_prefs, tmp_path)
+        assert not a_launcher_ran(), "the launcher process was not off: this launch proves nothing about it"
