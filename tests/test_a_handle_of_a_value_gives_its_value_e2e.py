@@ -278,11 +278,19 @@ def _declared(cell, stock):
     return None
 
 
+#: The two handles of a node, whose `str` stock says in either of two ways.
+LATE_PREVIEW = ("node.node str", "node.page node str")
+
+
 def _wrong(stock, ours):
     out = []
     for cell in stock:
         declared = _declared(cell, stock[cell])
-        if declared is None:
+        if cell in LATE_PREVIEW:
+            # [F178a] we send no preview. Stock sends it after the handle (coreBundle.js:19246, `_initializePreview`), so its
+            # `str` is "JSHandle@node" or "JSHandle@<...>" by the time it is read: red in run 53069819848, green in 53081425649.
+            good = ours.get(cell) == "JSHandle@node" and str(stock[cell]).startswith("JSHandle@")
+        elif declared is None:
             good = json.dumps(stock[cell]) == json.dumps(ours.get(cell))
         else:
             good = cell in ours and declared(ours[cell]) and not declared(stock[cell])
