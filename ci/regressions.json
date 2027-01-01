@@ -1445,7 +1445,7 @@
    "linux",
    "windows"
   ],
-  "defect": "compositing-win of gate-only 50002929348 (job 154134215400) red with \"stock is not stable\" on c2d.measure and dom.span_boxes: the two counted launches of stock 159 differed, because stock defers the cmap loading of a font family on its first fallback search (gfx.font_rendering.fallback.async true) and the probe read before the parent finished; the engine of that run never deferred",
+  "defect": "compositing-win of gate-only 50002929348 (job 154134215400) red with \"stock is not stable\" on c2d.measure and dom.span_boxes: the two counted launches of stock 159 differed, because stock defers the cmap loading of a font family on its first fallback search (gfx.font_rendering.fallback.async true) and the probe read before the parent finished; ours never defers under bundle-only",
   "fix": "oss-invisible/playwright@37113abc786b3c0d954477b69e2838d88ffa30e2",
   "pr": "oss-invisible/playwright#694",
   "added": "2026-12-17"
