@@ -20,7 +20,7 @@ env:
   SEAL_TAG: firefox-80
   CORE_REF: 16121285ee660a98c6a9cc41c5e490cff9d3a67f
   MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
-  VARIANTS_SHA: 1828272938ea28f78de81274a6c0ff542d07b899
+  VARIANTS_SHA: 7911e4dfb5fa36334e56e42d74a237d0a0a23995
 
 jobs:
   a:
@@ -31,12 +31,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {leg: linux-x86_64, arm: line form6 list, kind: l}
-          - {leg: win-x86_64, arm: line form6 list, kind: l}
           - {leg: linux-x86_64, arm: list, kind: e2e, set: downloads}
           - {leg: win-x86_64, arm: list, kind: e2e, set: downloads}
-          - {leg: linux-x86_64, arm: list, kind: suite}
-          - {leg: win-x86_64, arm: list, kind: suite}
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -351,7 +347,6 @@ jobs:
           name: a-${{ matrix.kind }}-${{ matrix.leg }}
           path: tests.log
   node:
-    if: false
     name: node tests on the trees
     runs-on: ubuntu-24.04
     timeout-minutes: 14

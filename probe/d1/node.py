@@ -3,7 +3,7 @@ file leave the machine.
 
     python probe/d1/node.py <folder with line/, form/ and formred/>
 
-formred is the form before the answer to the question of the reputation check with the new proof: only that proof is run there.
+formred is the form that answers Firefox's questions, with the new proof: only that proof is run there.
 """
 from __future__ import annotations
 
