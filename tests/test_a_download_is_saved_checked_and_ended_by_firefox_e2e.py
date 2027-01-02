@@ -69,9 +69,11 @@ class _Files:
                 self.send_header("Content-Disposition", 'attachment; filename="report.bin"')
                 self.send_header("Content-Length", str(SIZE))
                 self.end_headers()
+                sent = 0  # of this request: a second one of the same file is a whole one
                 try:
-                    while outer.sent < (SIZE // 64 if cut else SIZE):
+                    while sent < (SIZE // 64 if cut else SIZE):
                         self.wfile.write(b"\0" * CHUNK)
+                        sent += CHUNK
                         outer.sent += CHUNK
                         time.sleep(PAUSE_S)
                     if cut:

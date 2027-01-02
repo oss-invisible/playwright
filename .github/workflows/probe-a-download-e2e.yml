@@ -31,8 +31,8 @@ jobs:
       fail-fast: false
       matrix:
         leg: [linux-x86_64, win-x86_64]
-        arm: [line, form]
-        kind: [e2e, suite]
+        arm: [form]
+        kind: [e2e]
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -185,10 +185,7 @@ jobs:
           set -uo pipefail
           set +e
           files=()
-          for f in test_download_is_intercepted_e2e test_a_tiny_download_on_a_served_browser_is_saved_e2e test_load_of_many_browsers_e2e \
-            test_fission_frames_dialogs_downloads_popups_e2e test_popup_destinations_e2e test_what_the_client_has_when_a_page_is_born_e2e \
-            test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e test_a_context_that_closes_takes_its_downloads \
-            test_downloads_after_the_close_answer_as_stock_e2e test_a_download_is_saved_checked_and_ended_by_firefox_e2e; do files+=("tests/$f.py"); done
+          for f in test_downloads_after_the_close_answer_as_stock_e2e test_a_download_is_saved_checked_and_ended_by_firefox_e2e; do files+=("tests/$f.py"); done
           : > tests.log
           common=(-o addopts= -o junit_family=xunit2 -v -p no:cacheprovider -p no:rerunfailures --timeout 300 --timeout-method thread)
           run() {  # label, minutes, then the arguments of pytest
@@ -207,6 +204,16 @@ jobs:
           run parallel 7m -m "not wall_clock" -n 4 --dist loadfile --max-worker-restart 0
           run alone 3m -m "wall_clock"
           grep -E '^(TEST|HEARD) ' tests.log | cut -c1-1000
+          python - >> tests.log <<'PY'
+          import glob, os, re, xml.etree.ElementTree as ET
+          for path in glob.glob(os.path.join(os.environ["RUNNER_TEMP"], "*.xml")):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  for bad in [c for c in case if c.tag == "failure"]:
+                      said = (bad.get("message") or "").splitlines()[0]
+                      if said.startswith("AssertionError: ours {") and not re.search("juggler|chrome://|resource://", said, re.I):
+                          print("WHOLE %s %s" % (case.get("name"), said[:3000]))
+          PY
+          grep -E '^WHOLE ' tests.log
           true
       - name: The download cases of the upstream suite
         if: matrix.kind == 'suite'
@@ -235,177 +242,3 @@ jobs:
         with:
           name: a-${{ matrix.kind }}-${{ matrix.leg }}-${{ matrix.arm }}
           path: tests.log
-  close:
-    name: close ${{ matrix.leg }}
-    runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
-    timeout-minutes: 14
-    strategy:
-      fail-fast: false
-      matrix:
-        leg: [linux-x86_64]
-        kind: [e2e]
-    env:
-      TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
-      TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
-      ARMS: line form
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: A screen of the size the pages are read at
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: "3.11"
-      - name: The commit of the upstream suite
-        id: suite
-        if: matrix.kind == 'suite'
-        shell: bash
-        run: echo "sha=$(tr -d '[:space:]' < official_suite/SHA)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        if: matrix.kind == 'suite'
-        with:
-          repository: microsoft/playwright-python
-          ref: ${{ steps.suite.outputs.sha }}
-          path: suite
-          persist-credentials: false
-          sparse-checkout: |
-            tests
-            pyproject.toml
-            local-requirements.txt
-            requirements.txt
-          sparse-checkout-cone-mode: false
-      - name: A read token for the archive
-        id: read
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
-          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
-          owner: oss-invisible
-          repositories: engine
-          permission-actions: read
-      - name: A read token for the texts of the arms
-        id: texts
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
-          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
-          owner: oss-invisible
-          repositories: engine
-          permission-contents: read
-      - name: The texts of the arms
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          repository: oss-invisible/engine
-          ref: ${{ env.VARIANTS_SHA }}
-          token: ${{ steps.texts.outputs.token }}
-          path: d1-data
-          sparse-checkout: |
-            probe-data/variants-d1-download.json
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-          fetch-depth: 1
-      - name: The archive under test
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: asset-${{ matrix.leg }}
-          path: art
-          run-id: ${{ env.BUILD_RUN }}
-          github-token: ${{ steps.read.outputs.token }}
-          repository: oss-invisible/engine
-      - name: The package, the core of the line, the engine, its copies and seals
-        shell: bash
-        env:
-          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
-        run: |
-          set -euo pipefail
-          mv d1-data/probe-data/variants-d1-download.json "$RUNNER_TEMP/variants.json"
-          rm -rf d1-data
-          python -m pip install --quiet --upgrade pip
-          python -m pip install --quiet "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF"
-          if [ "${{ matrix.kind }}" = e2e ]; then
-            python -m pip install --quiet ".[dev]" psutil cryptography
-            python -m pip install --quiet "playwright==$(tr -d '\r\n' < scripts/playwright_pin.txt)"
-            python -m playwright install firefox > /dev/null
-          else
-            # as official-suite.yml: the client of the side is the wrapper, and the stock client must not be importable
-            # the dev extra names the stock client: only the package itself here
-            python -m pip install --quiet "pip==26.2"
-            python -m pip install --quiet . psutil "cryptography>=42"
-            python -m pip install --quiet -r suite/requirements.txt -r suite/local-requirements.txt
-          fi
-          python -m pip install --quiet --force-reinstall --no-deps "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF"
-          if [ "$RUNNER_OS" != Windows ]; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq xvfb dbus-x11 openbox libxtst6 strace gdb elfutils iproute2 nftables libnss3-tools > /dev/null
-            sudo apt-get install -y -qq libavcodec60 > /dev/null 2>&1 || true
-            python -m playwright install-deps firefox > /dev/null 2>&1 || true
-          fi
-          mkdir ff
-          set -- art/firefox-*-stealth-${{ matrix.leg }}.*
-          if [ "$RUNNER_OS" = Windows ]; then
-            python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall('ff')" "$1"
-          else
-            tar xzf "$1" -C ff
-            chmod +x ff/firefox
-          fi
-          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
-          echo "INVISIBLE_CORE_AUTOFIX=off" >> "$GITHUB_ENV"
-          echo "INVISIBLE_CORE_PIN=allow" >> "$GITHUB_ENV"
-          python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
-          copies="$RUNNER_TEMP/copies"
-          texts="$RUNNER_TEMP/variants.json"
-          if [ "$RUNNER_OS" = Windows ]; then copies="$(cygpath -w "$copies")"; texts="$(cygpath -w "$texts")"; fi
-          trap 'rm -f "$RUNNER_TEMP/variants.json"' EXIT
-          set +e
-          VARIANTS_ONLY="$ARMS" VARIANTS_FILE="$texts" python probe/d1/variants.py ff "$copies" > "$RUNNER_TEMP/copies.out" 2>&1
-          code=$?
-          set -e
-          rm -f "$RUNNER_TEMP/variants.json"
-          allowed='^(line|form): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
-          grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
-          echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
-          [ "$code" = 0 ]
-          for arm in $ARMS; do
-            exe="$copies/$arm/firefox"
-            [ "$RUNNER_OS" = Windows ] && exe="$copies\\$arm\\firefox.exe" || chmod +x "$exe"
-            seal="$RUNNER_TEMP/$arm.seal.json"
-            if [ "$RUNNER_OS" = Windows ]; then seal="$(cygpath -w "$seal")"; fi
-            python -m invisible_core seal --binary "$exe" --tag "$SEAL_TAG" -o "$seal"
-            echo "EXE_$arm=$exe" >> "$GITHUB_ENV"
-            echo "SEAL_$arm=$seal" >> "$GITHUB_ENV"
-          done
-          python scripts/ci_lab_geoip.py build --pin ci/geoip.json
-          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-          if [ "${{ matrix.kind }}" = e2e ]; then python scripts/ci_lab_addon.py fetch; fi
-      - name: No notification of the runner takes the front
-        if: runner.os == 'Windows'
-        run: python probe/d1/silence.py
-      - name: The system animations are on, as on a home's Windows
-        if: runner.os == 'Windows'
-        run: python tests/_runner_animations.py
-      - name: Thirty closes of each after a download, in turns
-        timeout-minutes: 11
-        shell: bash
-        env:
-          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
-          PYTHONUNBUFFERED: "1"
-        run: |
-          set -uo pipefail
-          : > rows.log
-          for block in 1 2 3; do for arm in $ARMS; do
-            exe="EXE_$arm"; seal="SEAL_$arm"; out="$RUNNER_TEMP/$arm-$block.out"
-            set +e
-            INVPW_BINARY_PATH="${!exe}" INVISIBLE_SEAL_FILE="${!seal}" STEALTHFOX_E2E_BINARY="${!exe}" timeout 4m \
-              dbus-run-session -- xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python -u probe/d1/ef.py close "$arm" "$block" 10 > "$out" 2>&1
-            code=$?
-            set -e
-            grep -E '^ROW ' "$out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-300 | tee -a rows.log || true
-            [ "$code" = 0 ] || echo "ROW end $arm $block code=$code" | tee -a rows.log
-          done; done
-          python probe/d1/sum.py rows.log | tee -a rows.log
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: close
-          path: rows.log
