@@ -1,14 +1,18 @@
-"""On a Windows host below build 22000 the system resolver gives no HTTPS record (DNS type 65), and our browser connects as the retail Firefox 162.0.2 of the same host does.
+"""On a Windows host below build 22000 the system resolver gives no HTTPS record (DNS type 65). Our browser declares Windows 11 and asks for it, as the
+retail Firefox of that machine does; with no record back it connects as the retail Firefox 162.0.2 of the host does.
 
-THE DECLARED LIMIT. Windows Server 2022 (build 20348, the windows-2022 image) is below Windows 11: its ``DnsQuery_A`` returns no HTTPS record, so Firefox asks for none there
-(``netwerk/dns/nsHostResolver.cpp``: the native HTTPS query is on from build 22000 of the HOST), and neither does ours, which makes no DNS query of its own to fill the gap.
+THE DECLARED LIMIT. Windows Server 2022 (build 20348, the windows-2022 image) is below Windows 11: its ``DnsQuery_A`` returns no HTTPS record. Firefox turns
+its native HTTPS query on from build 22000 (``netwerk/dns/nsHostResolver.cpp``), and asks the Windows it runs on: the retail build on this image asks for no
+record. Our browser asks the Windows it declares, which is Windows 11, so it sends the question, as a DNS server sees it from the retail Firefox of the
+declared machine; this host answers it with no record (run 53134052534: the type 65 question goes on the wire on build 20348 and returns nothing, and on
+26100 it returns the record). Up to firefox-68 the engine asked the build of the host here, and sent no question on such a host.
 
 What is held, on the one row that runs on that image (``wrapper.e2e.host_floor``):
 
 1. ``DnsQuery_A`` of this host, asked type 65 for a name that has an HTTPS record, returns zero records of type 65. Red the day Windows gives one: the limit is gone and is no longer declared.
 2. Retail and ours, with no proxy and no DoH pref, go to ``http://<name>:<port>/page`` of a name that has an HTTPS record (a record a browser that reads it upgrades to https). The first
    connection that reaches the server is the same (plain HTTP or a TLS handshake, on that port), the page reads the same protocol, port and next hop protocol, and the DNS server of the
-   lab is asked the same types of question for the name.
+   lab is asked, for the name, the types of question retail asks and type 65.
 3. Both of 2, with ``network.http.happy_eyeballs_enabled`` pinned to the same value on the two sides, once off and once on. Mozilla's rollout ``happy-eyeballs-release-rollout``
    (Remote Settings, release 157+) turns it on at run time, seconds after a start, so two browsers started apart can make the same visit in different states; and with it on a host with no
    global IPv6 asks no AAAA. A preference a user set wins over the rollout. The value each browser really holds is read after its visit, through Marionette, which ours is started with for
@@ -41,7 +45,7 @@ from _udp_sockets import ignore_port_unreachable
 
 pytestmark = [pytest.mark.e2e, pytest.mark.skipif(sys.platform != "win32", reason="the resolver that is measured is the one of Windows: on Linux there is none")]
 
-#: The build from which Firefox asks Windows for HTTPS records (``StealthIsWin11OrLater`` on the host).
+#: The build from which Firefox asks Windows for HTTPS records (``IsWin11OrLater``).
 FIRST_BUILD_WITH_NATIVE_HTTPS = 22000
 SEED = 6023
 HE_PREF = "network.http.happy_eyeballs_enabled"
@@ -242,4 +246,6 @@ def test_no_native_https_record_and_the_first_connection_of_retail(firefox_binar
         values = {who: held[who + "-" + label] for who in ("retail", "ours")}
         assert values == {"retail": state, "ours": state}, "%s was not the pinned %s after the visit, so the two sides are not compared in one state: %s" % (HE_PREF, state, values)
         assert retail_read["first connection"] == "http" and QTYPE_A in retail_read["types asked"], "the reference did not reach the server through the DNS of the lab (%s %s): %s" % (HE_PREF, label, retail_read)
-        assert ours_read == retail_read, "ours does not connect as retail on the same host (%s %s):\nretail: %s\nours:   %s" % (HE_PREF, label, retail_read, ours_read)
+        # retail asks the Windows of the host, which is below 11; ours asks the Windows it declares, and sends the question of the HTTPS record too
+        expected = {**retail_read, "types asked": sorted(set(retail_read["types asked"]) | {QTYPE_HTTPS})}
+        assert ours_read == expected, "ours does not connect as retail on the same host, with the HTTPS question of the declared Windows 11 (%s %s):\nretail: %s\nours:   %s" % (HE_PREF, label, retail_read, ours_read)
