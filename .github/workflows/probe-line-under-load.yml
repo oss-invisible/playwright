@@ -30,30 +30,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {condition: crowd, leg: linux-x86_64, copy: 1}
-          - {condition: crowd, leg: linux-x86_64, copy: 2}
-          - {condition: crowd, leg: linux-x86_64, copy: 3}
-          - {condition: crowd, leg: linux-x86_64, copy: 4}
-          - {condition: crowd, leg: linux-x86_64, copy: 5}
-          - {condition: crowd, leg: linux-x86_64, copy: 6}
-          - {condition: crowd, leg: win-x86_64, copy: 1}
-          - {condition: crowd, leg: win-x86_64, copy: 2}
-          - {condition: crowd, leg: win-x86_64, copy: 3}
-          - {condition: crowd, leg: win-x86_64, copy: 4}
-          - {condition: crowd, leg: win-x86_64, copy: 5}
-          - {condition: crowd, leg: win-x86_64, copy: 6}
-          - {condition: apart, leg: linux-x86_64, copy: 1}
-          - {condition: apart, leg: linux-x86_64, copy: 2}
-          - {condition: apart, leg: win-x86_64, copy: 1}
-          - {condition: apart, leg: win-x86_64, copy: 2}
-          - {condition: kill14, leg: win-x86_64, copy: 1}
-          - {condition: kill14, leg: win-x86_64, copy: 2}
-          - {condition: hammer, leg: linux-x86_64, copy: 1}
-          - {condition: hammer, leg: linux-x86_64, copy: 2}
-          - {condition: hammer, leg: linux-x86_64, copy: 3}
-          - {condition: hammer, leg: linux-x86_64, copy: 4}
-          - {condition: hammer, leg: win-x86_64, copy: 1}
-          - {condition: hammer, leg: win-x86_64, copy: 2}
+          - {condition: downloads, leg: linux-x86_64, copy: 1}
+          - {condition: downloads, leg: linux-x86_64, copy: 2}
+          - {condition: downloads, leg: linux-x86_64, copy: 3}
+          - {condition: downloads, leg: linux-x86_64, copy: 4}
+          - {condition: downloads, leg: linux-x86_64, copy: 5}
+          - {condition: downloads, leg: linux-x86_64, copy: 6}
+          - {condition: downloads, leg: linux-x86_64, copy: 7}
+          - {condition: downloads, leg: linux-x86_64, copy: 8}
+          - {condition: downloads, leg: linux-x86_64, copy: 9}
+          - {condition: downloads, leg: linux-x86_64, copy: 10}
+          - {condition: downloads, leg: linux-x86_64, copy: 11}
+          - {condition: downloads, leg: linux-x86_64, copy: 12}
+          - {condition: downloads, leg: linux-x86_64, copy: 13}
+          - {condition: downloads, leg: linux-x86_64, copy: 14}
+          - {condition: downloads, leg: win-x86_64, copy: 1}
+          - {condition: downloads, leg: win-x86_64, copy: 2}
+          - {condition: downloads, leg: win-x86_64, copy: 3}
+          - {condition: downloads, leg: win-x86_64, copy: 4}
+          - {condition: downloads, leg: win-x86_64, copy: 5}
+          - {condition: downloads, leg: win-x86_64, copy: 6}
+          - {condition: downloads, leg: win-x86_64, copy: 7}
+          - {condition: downloads, leg: win-x86_64, copy: 8}
+          - {condition: downloads, leg: win-x86_64, copy: 9}
+          - {condition: downloads, leg: win-x86_64, copy: 10}
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}

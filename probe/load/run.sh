@@ -50,5 +50,23 @@ case "$1" in
     wait "$behind"
     echo "RUN crowd exit=$? passed_lines=$(grep -cE 'PASSED' "$RUNNER_TEMP/crowd.out")"
     grep -oE '(FAILED|ERROR) +tests/[A-Za-z0-9_./:-]+' "$RUNNER_TEMP/crowd.out" | sed "s/^/OUT crowd /" ;;
+  downloads)  # the other files at once, and beside them the downloads measure again and again, ours and stock in turns
+    cp probe/load/dl_test.py tests/test_probe_dl_e2e.py
+    mapfile -t files < <(paths "${rest[@]}")
+    "${wrap[@]}" python -m pytest "${common[@]}" "${files[@]}" -m "not wall_clock" -n 3 --dist loadfile --junitxml="$RUNNER_TEMP/crowd.xml" > "$RUNNER_TEMP/crowd.out" 2>&1 &
+    behind=$!
+    turn=0
+    while kill -0 "$behind" 2> /dev/null; do
+      turn=$((turn + 1))
+      for side in ours stock; do
+        PROBE_SIDE="$side" PROBE_TURN="$turn" timeout 15m "${wrap[@]}" python -m pytest -o addopts= -s -q -p no:cacheprovider -p no:rerunfailures tests/test_probe_dl_e2e.py > "$RUNNER_TEMP/dl.out" 2>&1
+        rc=$?
+        grep -aoE 'DL (ours|stock) .*' "$RUNNER_TEMP/dl.out" | grep -viE 'juggler|chrome://|resource://' | sed -E 's/127\.0\.0\.1:[0-9]+/127.0.0.1:PORT/g'
+        [ "$rc" = 0 ] || echo "DL $side $turn EXIT $rc $(grep -aoE '[A-Za-z]*(Error|Timeout|Failed)' "$RUNNER_TEMP/dl.out" | sort | uniq -c | tr '\n' ' ')"
+      done
+    done
+    wait "$behind"
+    echo "RUN crowd exit=$? passed_lines=$(grep -cE 'PASSED' "$RUNNER_TEMP/crowd.out")"
+    if [ -f "$RUNNER_TEMP/crowd.xml" ]; then python probe/load/report.py "$RUNNER_TEMP/crowd.xml" crowd; fi ;;
 esac
 true
