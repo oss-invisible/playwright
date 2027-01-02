@@ -33,6 +33,10 @@ jobs:
         include:
           - {leg: linux-x86_64, arm: line form6 list, kind: l}
           - {leg: win-x86_64, arm: line form6 list, kind: l}
+          - {leg: linux-x86_64, arm: list, kind: e2e, set: downloads}
+          - {leg: win-x86_64, arm: list, kind: e2e, set: downloads}
+          - {leg: linux-x86_64, arm: list, kind: suite}
+          - {leg: win-x86_64, arm: list, kind: suite}
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -192,7 +196,7 @@ jobs:
           set +e
           files=()
           case "${{ matrix.set }}" in
-            downloads) set -- test_downloads_after_the_close_answer_as_stock_e2e test_a_download_is_saved_checked_and_ended_by_firefox_e2e test_download_is_intercepted_e2e test_a_tiny_download_on_a_served_browser_is_saved_e2e test_popup_destinations_e2e test_what_the_client_has_when_a_page_is_born_e2e test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e test_fission_frames_dialogs_downloads_popups_e2e ;;
+            downloads) set -- test_downloads_after_the_close_answer_as_stock_e2e test_a_download_is_saved_checked_and_ended_by_firefox_e2e test_download_is_intercepted_e2e test_a_binary_firefox_can_show_is_a_download_of_the_client_e2e test_a_tiny_download_on_a_served_browser_is_saved_e2e test_popup_destinations_e2e test_what_the_client_has_when_a_page_is_born_e2e test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e test_fission_frames_dialogs_downloads_popups_e2e ;;
             *) set -- test_load_of_many_browsers_e2e test_an_engine_that_is_killed_ends_the_browser_e2e test_no_first_click_is_lost_while_a_served_browser_serves_many_clients_e2e test_the_ordinary_loads_of_a_page_are_not_held_back_e2e test_the_tap_tells_what_juggler_tells_e2e ;;
           esac
           for f in "$@"; do files+=("tests/$f.py"); done
@@ -321,6 +325,25 @@ jobs:
             grep -oE '[A-Za-z]+(Error|Exception)' "$RUNNER_TEMP/$arm.out" | sort | uniq -c
           done
           grep '^TEST ' tests.log
+          true
+      - name: What a page of one context reads while another downloads, and a download at the next launch
+        if: matrix.kind == 'l'
+        timeout-minutes: 8
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -uo pipefail
+          set +e
+          copies="$RUNNER_TEMP/copies"
+          if [ "$RUNNER_OS" = Windows ]; then copies="$(cygpath -w "$copies")"; fi
+          cmd=(python probe/d1/two.py "$copies" list)
+          if [ "$RUNNER_OS" != Windows ]; then cmd=(dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}"); fi
+          timeout 7m "${cmd[@]}" > "$RUNNER_TEMP/two.out" 2>&1
+          echo "TEST two exit $?" >> tests.log
+          grep '^HEARD ' "$RUNNER_TEMP/two.out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-300 | tee -a tests.log
+          grep '^TEST two' tests.log
           true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

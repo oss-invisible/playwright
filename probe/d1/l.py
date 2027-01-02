@@ -41,7 +41,7 @@ PAGE = b"""<!doctype html><title>lab</title><body>
 <a id="empty" href="/att/empty.bin">d</a>
 <button id="twicebin" onclick="for (const q of ['a', 'b']) add('/pdfbin/doc.pdf?' + q)">e</button>
 <button id="twiceatt" onclick="for (const q of ['a', 'b']) add('/att/doc.pdf?' + q)">f</button>
-<button id="blob" onclick="const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['x']));
+<button id="blob" onclick="const a = document.createElement('a'); a.href = window.URL.createObjectURL(new Blob(['x']));
 a.download = 'x.bin'; document.body.appendChild(a); a.click()">g</button>
 <button id="popup" onclick="window.open('/att/file.bin')">h</button>
 <script>function add(src) { const f = document.createElement('iframe'); f.src = src; document.body.appendChild(f); }
@@ -149,14 +149,14 @@ def gone_to(browser, base, temp, path, want, **context_options):
         page = context.new_page()
         heard, downloads = heard_by(context, page)
         page.goto(base + "/page")
-        at = time.monotonic()
+        at = time.perf_counter()
         try:
             page.goto(base + path, timeout=15000)
             end = "loaded"
         except Exception as e:
             line = str(e).splitlines()[0]
             end = line.replace(base, "").replace("Page.goto: ", "")[:70]
-        spent = int((time.monotonic() - at) * 1000)
+        spent = int((time.perf_counter() - at) * 1000)
         page.wait_for_timeout(3000)
         parts = "; ".join(told(d, want) for d in downloads)
         return "goto=%r ms=%d events=%d %s pages=%d temp_left=%s" % (end, spent, len(downloads), parts, len(context.pages), left_in(temp))
@@ -179,15 +179,30 @@ def without_download_options():
             obj._context_send = send
 
 
+def count_log(logs):
+    files = [one for one in logs.iterdir() if one.is_file()]
+    lines = [line for one in files for line in one.read_text(encoding="utf-8", errors="replace").splitlines()]
+    return "log files=%d lines=%d reputation=%d" % (len(files), len(lines), sum(1 for line in lines if "ApplicationReputation" in line))
+
+
+def new_log():
+    logs = Path(tempfile.mkdtemp(prefix="lab-log-"))
+    os.environ["MOZ_LOG_FILE"] = str(logs / "rep.%PID")
+    return logs
+
+
 def main(arm):
     temp = tempfile.mkdtemp(prefix="lab-tmp-")
-    logs = Path(tempfile.mkdtemp(prefix="lab-log-"))
-    os.environ.update(TMPDIR=temp, TMP=temp, TEMP=temp, MOZ_LOG="ApplicationReputation:5,nsHttp:3", MOZ_LOG_FILE=str(logs / "rep.%PID"))
+    os.environ.update(TMPDIR=temp, TMP=temp, TEMP=temp, MOZ_LOG="ApplicationReputation:5,nsHttp:3")
     tempfile.tempdir = None
     from invisible_playwright import InvisiblePlaywright
 
+    def browse():
+        return InvisiblePlaywright(seed=4242, binary_path=os.environ["INVPW_BINARY_PATH"], headless=True)
+
     base = serve()
-    with InvisiblePlaywright(seed=4242, binary_path=os.environ["INVPW_BINARY_PATH"], headless=True) as browser:
+    logs = new_log()
+    with browse() as browser:
         for name, ident, count, want in [
             ("pdfbin", "pdfbin", 1, PDF), ("webp", "webp", 1, WEBP), ("twicebin", "twicebin", 2, PDF), ("twiceatt", "twiceatt", 2, PDF),
             ("empty", "empty", 1, b""), ("blob", "blob", 1, b"x"), ("popup", "popup", 1, BIN), ("att", "att", 1, BIN),
@@ -197,23 +212,39 @@ def main(arm):
         case(arm, "goto-pdfbin", lambda: gone_to(browser, base, temp, "/pdfbin/doc.pdf", PDF))
         case(arm, "deny-att", lambda: clicked(browser, base, temp, "att", 1, BIN, accept_downloads=False))
         case(arm, "deny-pdfbin", lambda: clicked(browser, base, temp, "pdfbin", 1, PDF, accept_downloads=False))
+        case(arm, "deny-blob", lambda: clicked(browser, base, temp, "blob", 1, b"x", accept_downloads=False))
 
         def born():
             spent = []
             for _ in range(30):
-                at = time.monotonic()
+                at = time.perf_counter()
                 context = browser.new_context()
-                spent.append((time.monotonic() - at) * 1000)
+                spent.append((time.perf_counter() - at) * 1000)
                 context.close()
             return "median_ms=%.1f" % statistics.median(spent)
 
         case(arm, "new_context", born)
-        without_download_options()
+    print("ROW %s with-options %s" % (arm, count_log(logs)), flush=True)
+
+    # What every client waits when it enables the browser.
+    del os.environ["MOZ_LOG"]
+    def launched():
+        spent = []
+        for _ in range(8):
+            at = time.perf_counter()
+            with browse():
+                spent.append((time.perf_counter() - at) * 1000)
+        return "median_ms=%.0f min_ms=%.0f" % (statistics.median(spent), min(spent))
+
+    case(arm, "launch", launched)
+
+    os.environ["MOZ_LOG"] = "ApplicationReputation:5,nsHttp:3"
+    without_download_options()
+    logs = new_log()
+    with browse() as browser:
         case(arm, "noopts-goto-att", lambda: gone_to(browser, base, temp, "/att/file.bin", BIN))
         case(arm, "noopts-goto-pdfbin", lambda: gone_to(browser, base, temp, "/pdfbin/doc.pdf", PDF))
-    lines = [line for one in logs.iterdir() if one.is_file() for line in one.read_text(encoding="utf-8", errors="replace").splitlines()]
-    print("ROW %s log files=%d lines=%d reputation=%d" % (
-        arm, len(list(logs.iterdir())), len(lines), sum(1 for line in lines if "ApplicationReputation" in line)), flush=True)
+    print("ROW %s without-options %s" % (arm, count_log(logs)), flush=True)
 
 
 if __name__ == "__main__":
