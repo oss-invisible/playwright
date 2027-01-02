@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- `webauthn_request_pending(page)` and `cancel_webauthn_request(page)`, in `invisible_playwright.sync_api` and
+  `invisible_playwright.async_api`. A page that calls `navigator.credentials.create()` or `get()` with no security key
+  at hand waits on the browser's own prompt, which no click or key reaches. The first function says whether a page of the
+  tab waits on one; the second cancels it with the call the prompt's Cancel button makes, so the page reads the rejection
+  a person's Cancel gives. They need an engine with `automation/webauthn-cancel`, raise `NotImplementedError` on an older
+  one, and work for a browser launched in this process.
+
 ## [79.70.0] - 2026-12-26
 
 ### Changed
