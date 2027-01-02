@@ -5,7 +5,7 @@ the script preloader writes `<profile>/startupCache/scriptCache.bin` once the st
 (`explicit/script-preloader/non-heap/memmapped-cache`) and costs no heap. On a FRESH profile the same bytes were built in memory for the write and stayed on
 the heap for the whole session (16.5 MB measured in the parent, with the 13.3 MB file already on disk): the engine maps the file it wrote and points every
 entry into the mapping (`AdoptWrittenCache`), so the heap copies are freed. It is a memory property, not a fingerprint one: a page cannot read it. The
-memory report is the one of Firefox, with no path of ours (up to firefox-68 the engine added `non-heap/memmapped-written-cache` for the mapping). The
+memory report is the one of Firefox, with no path of ours (up to firefox-79 the engine added `non-heap/memmapped-written-cache` for the mapping). The
 preloader exists TWICE in the parent: `gScriptPreloader` (`scriptCache.bin`, the parent's scripts, about 14 MB) and `gChildScriptPreloader`
 (`scriptCache-child.bin`, the scripts for content processes, about 1.2 MB; `ScriptPreloader::GetChildSingleton` runs `InitCache(u"scriptCache-child")` in
 the parent too). Both register the same weak memory reporter, so the parent's report carries every path TWICE under the process name `""`, once per instance,

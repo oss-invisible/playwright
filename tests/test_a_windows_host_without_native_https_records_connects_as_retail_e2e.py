@@ -5,7 +5,7 @@ THE DECLARED LIMIT. Windows Server 2022 (build 20348, the windows-2022 image) is
 its native HTTPS query on from build 22000 (``netwerk/dns/nsHostResolver.cpp``), and asks the Windows it runs on: the retail build on this image asks for no
 record. Our browser asks the Windows it declares, which is Windows 11, so it sends the question, as a DNS server sees it from the retail Firefox of the
 declared machine; this host answers it with no record (run 53134052534: the type 65 question goes on the wire on build 20348 and returns nothing, and on
-26100 it returns the record). Up to firefox-68 the engine asked the build of the host here, and sent no question on such a host.
+26100 it returns the record). Up to firefox-79 the engine asked the build of the host here, and sent no question on such a host.
 
 What is held, on the one row that runs on that image (``wrapper.e2e.host_floor``):
 
@@ -17,6 +17,11 @@ What is held, on the one row that runs on that image (``wrapper.e2e.host_floor``
    (Remote Settings, release 157+) turns it on at run time, seconds after a start, so two browsers started apart can make the same visit in different states; and with it on a host with no
    global IPv6 asks no AAAA. A preference a user set wins over the rollout. The value each browser really holds is read after its visit, through Marionette, which ours is started with for
    that read as retail always is: a value that is not the pinned one is a red of its own.
+4. ``network.connectivity-service.enabled`` is off on the two sides, as the retail of the lab always has it (``_proxy_lab.RETAIL_PREFS``), and read back with
+   the other. Its check asks Windows for an HTTPS record of its own, gets none on this host and marks the record unavailable on the network
+   (``NetworkConnectivityService.cpp``, ``OnLookupComplete``); with Happy Eyeballs off a channel then asks for no record (``nsHttpChannel.cpp``,
+   ``canUseHTTPSRRonNetwork``), so whether ours asks would depend on which comes first, the check or the visit. The check resets its answer and runs again
+   at startup, so there is no one moment to wait for. What is held with it off is a visit made before the check has answered.
 
 The DNS is a server of this file on 127.0.0.1:53, and a name-resolution policy rule of Windows sends it the names under ``SUFFIX`` and no other: every lookup still goes through the DNS
 Client service of the machine, as a user's does. It needs an administrator, which the Windows runners are, and the retail build (``INVPW_RETAIL_FIREFOX``); a missing one is red.
@@ -49,6 +54,8 @@ pytestmark = [pytest.mark.e2e, pytest.mark.skipif(sys.platform != "win32", reaso
 FIRST_BUILD_WITH_NATIVE_HTTPS = 22000
 SEED = 6023
 HE_PREF = "network.http.happy_eyeballs_enabled"
+#: Off on the two sides: its answer arrives at a time of its own and decides whether a channel asks for the HTTPS record (point 4 above).
+CHECK_PREF = "network.connectivity-service.enabled"
 SUFFIX = ".hostfloor.test"
 LOOPBACK = "127.0.0.1"
 #: The system resolver of the host asks this port and no other.
@@ -180,14 +187,14 @@ def visit(goto, evaluate, url: str):
         return "navigation failed: %s" % type(failure).__name__
 
 
-def pref_of_ours() -> object:
-    """``HE_PREF`` as the running browser of ours uses it, read through its Marionette in chrome scope (the profile is found in its command line)."""
+def prefs_of_ours(names) -> dict:
+    """``{name: value}`` of the prefs ``names`` as the running browser of ours uses them, read through its Marionette in chrome scope (the profile is found in its command line)."""
     marionette = webfont_probe._Marionette(webfont_probe.marionette_active_port())
     try:
         marionette.call("WebDriver:NewSession", {"capabilities": {"alwaysMatch": {}}})
         marionette.call("Marionette:SetContext", {"value": "chrome"})
-        answer = marionette.call("WebDriver:ExecuteScript", {"script": cells.EFFECTIVE_PREF_JS, "args": [HE_PREF]})
-        return json.loads(answer["value"])["value"]
+        return {name: json.loads(marionette.call("WebDriver:ExecuteScript", {"script": cells.EFFECTIVE_PREF_JS, "args": [name]})["value"])["value"]
+                for name in names}
     finally:
         marionette.close()
 
@@ -230,21 +237,23 @@ def test_no_native_https_record_and_the_first_connection_of_retail(firefox_binar
         prefs = {name: value for name, value in RETAIL_PREFS.items() if name != "dom.security.https_first"}
         for state, label in ((False, "off"), (True, "on")):
             retail_side, ours_side = "retail-" + label, "ours-" + label
-            with cells.CellRetailSession(executable, {**prefs, HE_PREF: state}, {}, marionette_recommended=True) as session:
+            pinned = {HE_PREF: state, CHECK_PREF: False}
+            with cells.CellRetailSession(executable, {**prefs, **pinned}, {}, marionette_recommended=True) as session:
                 driver = retail.RetailDriver(session)
                 reading(retail_side, (driver.goto, driver.eval))
-                held[retail_side] = cells.read_pref(session, HE_PREF)["value"]
+                held[retail_side] = {name: cells.read_pref(session, name)["value"] for name in pinned}
             with InvisiblePlaywright(seed=SEED, binary_path=firefox_binary, headless=True,
-                                     **_marionette.launch({HE_PREF: state})) as browser:
+                                     **_marionette.launch(pinned)) as browser:
                 page = browser.new_context().new_page()
                 reading(ours_side, (page.goto, page.evaluate))
-                held[ours_side] = pref_of_ours()
+                held[ours_side] = prefs_of_ours(pinned)
 
     for state, label in ((False, "off"), (True, "on")):
         retail_read, ours_read = readings["retail-" + label], readings["ours-" + label]
         print("%s %s\nretail: %s\nours:   %s" % (HE_PREF, label, retail_read, ours_read))
         values = {who: held[who + "-" + label] for who in ("retail", "ours")}
-        assert values == {"retail": state, "ours": state}, "%s was not the pinned %s after the visit, so the two sides are not compared in one state: %s" % (HE_PREF, state, values)
+        pinned = {HE_PREF: state, CHECK_PREF: False}
+        assert values == {"retail": pinned, "ours": pinned}, "the prefs were not the pinned %s after the visit, so the two sides are not compared in one state: %s" % (pinned, values)
         assert retail_read["first connection"] == "http" and QTYPE_A in retail_read["types asked"], "the reference did not reach the server through the DNS of the lab (%s %s): %s" % (HE_PREF, label, retail_read)
         # retail asks the Windows of the host, which is below 11; ours asks the Windows it declares, and sends the question of the HTTPS record too
         expected = {**retail_read, "types asked": sorted(set(retail_read["types asked"]) | {QTYPE_HTTPS})}
