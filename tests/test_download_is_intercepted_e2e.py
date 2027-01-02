@@ -2,32 +2,29 @@
 file is where the context's download options say.
 
 **Why this file exists.** The engine accepted Browser.setDownloadOptions and
-registered Juggler's interceptor (nsExternalHelperAppService::SetDownloadInterceptor),
-but nothing ever called it: no Browser.downloadCreated, no downloadFinished, and
-a navigation that ends in a download got no event telling it so. Playwright
-Firefox calls the interceptor from nsExternalAppHandler::OnStartRequest, and
-reports completion from OnSaveComplete and Cancel. Reported 2026-10-30 on the
-151 and 159 engines.
+told the client of no download: no Browser.downloadCreated, no downloadFinished,
+and a navigation that ends in a download got no event telling it so. Reported
+2026-10-30 on the 151 and 159 engines.
 
-Known-bad input: the engine before the fix -> every test here goes red
-(expect_download times out).
+Known-bad input: an engine that tells the client of no download -> every test
+here goes red (expect_download times out).
 
-**The end of a download, and what is left to Firefox.** Two more tests hold the
-other half of the hook (`StealthDownloadIntercept`, folder `automation/downloads`
-of the engine series, hooks in `uriloader/exthandler/nsExternalHelperAppService.cpp`):
+**The end of a download, and what is left to Firefox.** Firefox saves the file;
+Juggler reads Firefox's own list of downloads and says where the client's copy
+goes (folder `automation/downloads` of the engine series). Two more tests hold
+the other half:
 
 * a download the client cancels (`download.cancel()`) reports its end ONCE, as
-  `canceled`: `Cancel` and `OnSaveComplete` both end in the interceptor's
-  `onDownloadComplete`, and a second `Browser.downloadFinished` for the same
-  uuid would be a second report of one download. Counted on the engine's own
-  events (the connection's listener), not on the client's objects: the client
-  ignores a repeated finish.
-* a context that has NO download options is not intercepted: the engine sends
-  no `Browser.downloadCreated` and no `Browser.downloadFinished`, and the file
-  goes where Firefox puts it (`browser.download.dir`). The same context, with
-  its options, is the control: its download is announced and saved in the
-  wrapper's directory, so the silence of the second download is the absence of
-  the hook and not a page that never downloaded.
+  `canceled`: a second `Browser.downloadFinished` for the same uuid would be a
+  second report of one download. Counted on the engine's own events (the
+  connection's listener), not on the client's objects: the client ignores a
+  repeated finish.
+* a context that has NO download options is Firefox's alone: the engine sends no
+  `Browser.downloadCreated` and no `Browser.downloadFinished`, and the file goes
+  where Firefox puts it (`browser.download.dir`). The same context, with its
+  options, is the control: its download is announced and saved in the wrapper's
+  directory, so the silence of the second download is Firefox's and not a page
+  that never downloaded.
 
 **A slow save is kept, not judged.** Firefox's own save of the last test has taken, on the runners, from about ten seconds to
 more than eighty for the same bytes: that is the product (a user's download would wait as long), so nothing of it is switched
@@ -294,17 +291,17 @@ def test_a_canceled_download_reports_once_as_canceled(firefox_binary, held_site)
         assert len(ended) == 1, "the canceled download reported its end %d times: %r" % (len(ended), events)
         assert ended[0].get("canceled") is True, ended
         assert not ended[0].get("error"), ended
-        # and the quick one, after it, ends clean: a cancel does not leave the interceptor in a state of its own
+        # and the quick one, after it, ends clean: a cancel does not touch the other download
         assert len(_of(events, "Browser.downloadFinished", quick_uuid)) == 1, events
         assert not _of(events, "Browser.downloadFinished", quick_uuid)[0].get("canceled"), events
 
 
 @pytest.mark.e2e
 def test_a_context_without_download_options_is_left_to_firefox(firefox_binary, served_and_recorded, tmp_path, record_property):
-    """The negative control of the interception: the same context, the same link, the same file.
+    """The negative control: the same context, the same link, the same file.
 
-    With its options the download is taken (announced, saved in the wrapper's directory). After
-    `Browser.setDownloadOptions` with no options the engine does not take it: no `downloadCreated`, no
+    With its options the client gets the download (announced, saved in the wrapper's directory). After
+    `Browser.setDownloadOptions` with no options the client hears nothing of it: no `downloadCreated`, no
     `downloadFinished`, no `download` event of the client, and the file is where Firefox's own preference says."""
     from invisible_playwright import InvisiblePlaywright
 
@@ -342,7 +339,7 @@ def test_a_context_without_download_options_is_left_to_firefox(firefox_binary, s
             page.on("download", on_download)
             page.goto(served, timeout=30_000)
 
-            # the control: with its options the download is taken
+            # the control: with its options the client gets the download
             with page.expect_download(timeout=30_000) as info:
                 page.click("#dl")
             info.value.path()

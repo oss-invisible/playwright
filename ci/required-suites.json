@@ -2397,6 +2397,8 @@
   "min_tests": 126,
   "exact": true,
   "tests": [
+   "tests/test_a_binary_firefox_can_show_is_a_download_of_the_client_e2e.py",
+   "tests/test_a_download_is_saved_checked_and_ended_by_firefox_e2e.py",
    "tests/test_a_font_with_cjk_bitmap_strikes_measures_as_on_windows_e2e.py",
    "tests/test_a_page_whose_agents_are_not_born_reads_as_stock_e2e.py",
    "tests/test_a_select_dropdown_stays_open_after_the_release_e2e.py",
@@ -3169,8 +3171,10 @@
   "min_tests": 19,
   "exact": true,
   "tests": [
+   "tests/test_a_binary_firefox_can_show_is_a_download_of_the_client_e2e.py",
    "tests/test_a_call_that_focuses_leaves_the_checkpoints_of_a_users_gesture_e2e.py",
    "tests/test_a_dialog_and_a_file_take_the_time_of_a_hand_and_one_click_is_one_click_e2e.py",
+   "tests/test_a_download_is_saved_checked_and_ended_by_firefox_e2e.py",
    "tests/test_a_drag_keeps_its_buttons_pressed_e2e.py",
    "tests/test_a_drag_past_the_block_selects_as_on_retail_e2e.py",
    "tests/test_a_frame_of_another_site_is_told_the_same_contexts_as_one_of_the_same_site_e2e.py",
