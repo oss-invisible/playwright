@@ -2,32 +2,27 @@
 
 Thanks for your interest in improving this project. Contributions are welcome via issues and pull requests.
 
-## Quick links
-
 - **Bug or idea?** Open an [issue](https://github.com/oss-invisible/playwright/issues/new/choose).
 - **Security issue?** Do **not** open a public issue - see [SECURITY.md](SECURITY.md).
-- **The C++ patches** live in the companion repo [oss-invisible/firefox_antidetect_patch](https://github.com/oss-invisible/firefox_antidetect_patch), on `main`: where each kind of change goes is in its [docs/STRUCTURE.md](https://github.com/oss-invisible/firefox_antidetect_patch/blob/main/docs/STRUCTURE.md). Bugs in fingerprint spoofing usually belong there.
 
 ## Scope
 
-This repository ships the **Python wrapper** (`invisible_playwright`) around a pre-built patched Firefox. In scope:
+This repository ships the **Python wrapper** (`invisible_playwright`) around a pre-built patched Firefox: the
+`InvisiblePlaywright` sync and async API with its Playwright compatibility layer, the CLI, tests, docs, examples and
+packaging.
 
-- The `InvisiblePlaywright` sync and async API, and its Playwright compatibility layer
-- The CLI (`invisible-playwright fetch`, `invisible-playwright version`)
-- Tests, docs, examples, packaging
+Elsewhere:
 
-The fingerprint, the engine download and the browser protocol client are shared by every wrapper and live in [invisible_core](https://github.com/oss-invisible/core).
-
-Out of scope (belongs in `firefox_antidetect_patch`):
-
-- Changes to the Firefox C++ source
-- New preferences exposed by the patched binary
-- Canvas / WebGL / WebRTC / font spoofing logic
+- the fingerprint, the engine download and the browser protocol client, shared by every wrapper:
+  [invisible_core](https://github.com/oss-invisible/core)
+- the Firefox C++ source, new preferences of the patched binary and the spoofing logic itself: the engine, released at
+  [firefox_antidetect_patch](https://github.com/oss-invisible/firefox_antidetect_patch). Issues are off there, so an
+  engine bug is reported here.
 
 ## Development setup
 
-To *use* the package you do not need any of this: see [Install](README.md#install) in the README.
-The steps below are for working on the code, with [uv](https://docs.astral.sh/uv/).
+To *use* the package you do not need any of this: see [Install](README.md#install). To work on the code, on
+Windows x86_64 or Linux x86_64, with [uv](https://docs.astral.sh/uv/):
 
 ```bash
 git clone https://github.com/oss-invisible/playwright.git
@@ -38,46 +33,31 @@ uv pip install -e ".[dev]"
 invisible-playwright fetch   # download the patched Firefox binary
 ```
 
-One of: Windows x86_64, Linux x86_64.
-
 ## Running tests
 
-The verdict on a change is one job of the CI run of its pull request: `gate` of `tests.yml`, which waits for the unit suite,
-the checks and the browser suites (`e2e.yml`, `fakeweb.yml`, `linux-images.yml`, `web-tests.yml`, `official-suite.yml`).
-A short check of a few minutes runs first, and the suites start only when it is green; a push of a branch with no pull
-request runs the short check only. A browser test you add or change runs fifteen times in the pull request, and two
-outcomes on the same code are red. On your own machine, `python -m pytest tests/test_<name>.py` runs the file you
-changed.
+`python -m pytest tests/test_<name>.py` runs the file you changed. The default selection excludes `slow` (builds a
+wheel or an sdist, selected with `-m slow`) and `e2e` (needs the patched binary and a display; run by `e2e.yml`). The
+markers are defined in `pyproject.toml`.
 
-Markers are defined in `pyproject.toml`. The default selection excludes `slow` (builds a wheel or an sdist, selected
-with `-m slow`) and `e2e` (needs the patched binary and a display; run by `e2e.yml`, which `tests.yml` calls).
+On a pull request a short check of a few minutes runs first, and the suites start only when it is green; a push of a
+branch with no pull request runs the short check only. The verdict is the `gate` job of `tests.yml`.
 
 ## Pull requests
 
-1. Fork and create a topic branch (`fix/...`, `feat/...`, `docs/...`).
-2. Keep PRs focused - one logical change per PR.
-3. Add or update tests for any behavior change.
-4. Open the pull request: the `gate` job of `tests.yml` gives the verdict (see "Running tests").
-5. Follow [Conventional Commits](https://www.conventionalcommits.org/) for commit messages (e.g. `fix(launcher): handle missing profile dir`).
-6. Update `README.md` or `docs/` when changing user-visible behavior.
-7. Open the PR against `main`, fill in the PR template, and link any related issue.
-
-CI must be green before merge.
+1. Fork and create a topic branch (`fix/...`, `feat/...`, `docs/...`), one logical change per pull request.
+2. Add or update tests for any behaviour change. A browser test you add or change runs fifteen times in the pull
+   request, and two outcomes on the same code are red.
+3. Update `README.md` or `docs/` when you change behaviour a user can see.
+4. Use [Conventional Commits](https://www.conventionalcommits.org/) (e.g. `fix(launcher): handle missing profile dir`).
+5. Open it against `main`, fill in the template and link the issue. `gate` must be green before the merge.
 
 ## Reporting bugs
 
-Before opening, please:
-
-- Search [existing issues](https://github.com/oss-invisible/playwright/issues) - the bug may already be tracked.
-- Reproduce on the **latest release** if possible.
-- Confirm the issue is in the Python wrapper, not the patched Firefox itself. If a fingerprint is leaking or a detector flags the browser, open the issue at `oss-invisible/firefox_antidetect_patch` instead.
-
-Include:
-
-- OS and version, Python version, the output of `invisible-playwright version`
-- A minimal reproduction
-- Expected vs actual behavior
-- Relevant logs / stack traces
+Search the [existing issues](https://github.com/oss-invisible/playwright/issues) and reproduce on the latest release.
+If a site or a detector flags the browser, use the
+[stealth detection form](https://github.com/oss-invisible/playwright/issues/new?template=03-stealth-detection.yml).
+Include your OS and Python version, the output of `invisible-playwright version`, a minimal reproduction, what you
+expected, what happened, and the logs.
 
 ## License
 
