@@ -20,19 +20,23 @@ env:
   SEAL_TAG: firefox-80
   CORE_REF: 16121285ee660a98c6a9cc41c5e490cff9d3a67f
   MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
-  VARIANTS_SHA: 4c60956af788ad7f63da6a12adfa4a82d3244e4a
+  VARIANTS_SHA: fcd8251904f0ca33de2301390d909e7e2327cb3b
 
 jobs:
   a:
     name: ${{ matrix.kind }} ${{ matrix.leg }} ${{ matrix.arm }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
-    timeout-minutes: 14
+    timeout-minutes: ${{ matrix.kind == 'two' && 40 || 14 }}
     strategy:
       fail-fast: false
       matrix:
-        leg: [linux-x86_64, win-x86_64]
-        arm: [form]
-        kind: [e2e]
+        include:
+          - {leg: linux-x86_64, arm: form2, kind: suite}
+          - {leg: win-x86_64, arm: form2, kind: suite}
+          - {leg: linux-x86_64, arm: form2, kind: e2e}
+          - {leg: win-x86_64, arm: form2, kind: e2e}
+          - {leg: linux-x86_64, arm: line form form2, kind: two}
+          - {leg: win-x86_64, arm: line form form2, kind: two}
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -112,7 +116,7 @@ jobs:
           rm -rf d1-data
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet "invisible_core @ git+https://github.com/oss-invisible/core@$CORE_REF"
-          if [ "${{ matrix.kind }}" = e2e ]; then
+          if [ "${{ matrix.kind }}" != suite ]; then
             python -m pip install --quiet ".[dev]" psutil cryptography
             python -m pip install --quiet "playwright==$(tr -d '\r\n' < scripts/playwright_pin.txt)"
             python -m playwright install firefox > /dev/null
@@ -151,7 +155,7 @@ jobs:
           code=$?
           set -e
           rm -f "$RUNNER_TEMP/variants.json"
-          allowed='^(line|form): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
+          allowed='^(line|form|form2): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -167,7 +171,7 @@ jobs:
           done
           python scripts/ci_lab_geoip.py build --pin ci/geoip.json
           python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
-          if [ "${{ matrix.kind }}" = e2e ]; then python scripts/ci_lab_addon.py fetch; fi
+          if [ "${{ matrix.kind }}" != suite ]; then python scripts/ci_lab_addon.py fetch; fi
       - name: No notification of the runner takes the front
         if: runner.os == 'Windows'
         run: python probe/d1/silence.py
@@ -237,8 +241,49 @@ jobs:
           python probe/d1/junit_lines.py "$report" suite --whole >> tests.log 2>&1 || echo "TEST suite no report" >> tests.log
           grep -E '^(TEST|HEARD) ' tests.log | cut -c1-1000
           true
+      - name: The download cases of the upstream suite
+        if: matrix.kind == 'suite'
+        timeout-minutes: 8
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -uo pipefail
+          set +e
+          here="$PWD/official_suite"
+          sep=':'
+          if [ "$RUNNER_OS" = Windows ]; then here="$(cygpath -w "$here")"; sep=';'; fi
+          report="$RUNNER_TEMP/suite.xml"
+          cmd=(python -m pytest tests/async/test_download.py --browser firefox --timeout 90 -p no:rerunfailures -p no:cacheprovider
+               -p plugin_ports -p plugin_ours -o junit_family=xunit2 --junitxml="$report")
+          if [ "$RUNNER_OS" != Windows ]; then cmd=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}"); fi
+          (cd suite && export PYTHONPATH="$here$sep$here/shim" && timeout 6m "${cmd[@]}" > "$RUNNER_TEMP/suite.pytest" 2>&1)
+          echo "TEST suite pytest exit $?" > tests.log
+          python probe/d1/junit_lines.py "$report" suite --whole >> tests.log 2>&1 || echo "TEST suite no report" >> tests.log
+          grep -E '^(TEST|HEARD) ' tests.log | cut -c1-1000
+          true
+      - name: Two contexts, the kinds of attachment, the next launch
+        if: matrix.kind == 'two'
+        timeout-minutes: 32
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -uo pipefail
+          set +e
+          copies="$RUNNER_TEMP/copies"
+          if [ "$RUNNER_OS" = Windows ]; then copies="$(cygpath -w "$copies")"; fi
+          cmd=(python probe/d1/two.py "$copies" $ARMS)
+          if [ "$RUNNER_OS" != Windows ]; then cmd=(dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}"); fi
+          timeout 31m "${cmd[@]}" > "$RUNNER_TEMP/two.out" 2>&1
+          echo "TEST two exit $?" > tests.log
+          grep '^HEARD ' "$RUNNER_TEMP/two.out" | cut -c1-300 | tee -a tests.log
+          grep -oE '[A-Za-z]+(Error|Exception)' "$RUNNER_TEMP/two.out" | sort | uniq -c
+          true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: a-${{ matrix.kind }}-${{ matrix.leg }}-${{ matrix.arm }}
+          name: a-${{ matrix.kind }}-${{ matrix.leg }}
           path: tests.log
