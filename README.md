@@ -249,8 +249,7 @@ The browser takes commands only with a personal key, and a key turns tracking on
 commands your script sends to the browser, sent to the project's server when the browser
 closes. It is tied to your email address and can be used to report misuse, including to the
 police. Get a key once with `invisible-playwright key`, which prints what is recorded before
-you sign in with GitHub. Servers and CI use `INVISIBLE_KEY`. Full page:
-**[docs/tracking.md](docs/tracking.md)**.
+you sign in with GitHub. Servers and CI use `INVISIBLE_KEY`.
 
 ---
 

@@ -67,10 +67,9 @@ jobs:
 ```
 
 The browser takes commands only with a free personal key, and a key turns
-[tracking](tracking.md) on. Get it once on your own machine with
+tracking on. Get it once on your own machine with
 `invisible-playwright key` and save the content of the `key` file as a repository
-secret named `INVISIBLE_KEY`. What the job runs is recorded under your email: see
-[Servers, containers and CI](tracking.md#servers-containers-and-ci).
+secret named `INVISIBLE_KEY`. What the job runs is recorded under your email.
 
 The script itself is the same two-line switch you would use locally, with
 `headless=True` because a runner has no display:

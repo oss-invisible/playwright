@@ -114,7 +114,7 @@ The two environment variables that matter in a container build:
 ## The tracking key
 
 The browser takes commands only with a free personal key, and a key turns
-[tracking](tracking.md) on. Get it on your own machine with
+tracking on. Get it on your own machine with
 `invisible-playwright key`, and give the container its content as
 `INVISIBLE_KEY`, from your secret store. Put `INVISIBLE_TRACKING_DIR` on a volume,
 so a renewed key is kept and a diary not sent yet is not lost with the container.
