@@ -309,7 +309,9 @@ def test_of_the_hidden_scenes_only_the_names_asked_for_are_loaded(tmp_path):
 
 def test_what_a_trial_leaves_open_is_closed_once_the_page_has_handed_over(tmp_path, monkeypatch):
     browser = _load("browser")
-    monkeypatch.setattr(browser.time, "sleep", lambda seconds: None)
+    from _module_time import own_time  # tests/, which browser.py puts on the path
+
+    own_time(monkeypatch, browser, sleep=lambda seconds: None)
     said: list = []
 
     class Gestures:
