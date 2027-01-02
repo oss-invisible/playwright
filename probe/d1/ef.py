@@ -13,6 +13,7 @@ import http.server
 import json
 import os
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -115,10 +116,35 @@ def fetching(mode, arm, block, times, url, size):
         session.__exit__(None, None, None)
 
 
+def retail(mode, arm, block, url, size):
+    """The same link on the retail browser: from the click of the page to the whole file under its name, no `.part` left."""
+    from _retail_reference import RetailDriver, RetailSession, retail_executable
+
+    target = Path(tempfile.mkdtemp(prefix="downloads-"))
+    prefs = {"browser.download.folderList": 2, "browser.download.dir": str(target)}
+    if arm == "retailtmp":
+        prefs["browser.download.start_downloads_in_tmp_dir"] = True
+    with RetailSession(retail_executable(), 1.0, prefs=prefs) as session:
+        driver = RetailDriver(session)
+        driver.goto(url)
+        done, part = target / "report.bin", target / "report.bin.part"
+        began = time.perf_counter()
+        driver.eval("(document.querySelector('a').click(), true)")
+        while not (done.is_file() and done.stat().st_size == size and not part.exists()):
+            if time.perf_counter() - began > 150:
+                raise RuntimeError("the file did not arrive")
+            time.sleep(0.02)
+        seconds = time.perf_counter() - began
+        print("ROW %s %s block=%d n=1 whole=True fetch_ms=%d" % (mode, arm, block, seconds * 1000), flush=True)
+    done.unlink()
+
+
 if __name__ == "__main__":
     mode, arm, block, times = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
     url = serve(SIZES[mode])
-    if mode == "close":
+    if arm.startswith("retail"):
+        retail(mode, arm, block, url, SIZES[mode])
+    elif mode == "close":
         closing(arm, block, times, url, SIZES[mode])
     else:
         fetching(mode, arm, block, times, url, SIZES[mode])
