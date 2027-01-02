@@ -9072,6 +9072,17 @@
   "added": "2026-12-27"
  },
  {
+  "test": "tests/test_the_first_page_of_remote_cli46_reads_the_rollouts_of_nimbus_as_a_retail_that_comes_back_from_its_model.py::test_the_retail_that_makes_the_reads_has_the_prefs_of_the_rollouts_from_its_enrollments_and_never_from_the_core",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the retail run that reads what the rollouts of Nimbus change was given the core's rollout values by its user.js, so a value of the core that no user's Firefox has read as equal on both sides and remote-cli46 stayed green",
+  "fix": "oss-invisible/playwright@95e87dcac4fc4ce4a8e77e928630d6528e7acbfe",
+  "pr": "oss-invisible/playwright#0",
+  "added": "2027-01-02"
+ },
+ {
   "test": "tests/test_the_font_names_are_those_of_retail_e2e.py::test_the_font_names_are_those_of_retail",
   "os": [
    "linux",
