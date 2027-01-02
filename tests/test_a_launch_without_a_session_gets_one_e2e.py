@@ -216,6 +216,9 @@ def _the_launcher_process_off(binary):
                 put(name, was)
 
 
+# In the serial lane: it writes the launcher values of the exe that every other browser of the run starts, and a neighbour
+# launching at the same time would write them back (tests/test_first_launch_from_a_new_path.py). Its verdict reads no duration.
+@pytest.mark.wall_clock
 def test_the_two_descriptors_reach_the_engine_with_the_launcher_process_off(firefox_binary, first_run_prefs, tmp_path):
     """The same launch where Windows runs the exe as the browser at once (a user switched the launcher process off, or it
     failed once): the browser then reads descriptors 3 and 4 itself (`juggler/pipe/nsRemoteDebuggingPipe.cpp`). On Linux there

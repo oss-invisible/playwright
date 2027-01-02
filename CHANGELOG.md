@@ -29,6 +29,11 @@ Read "Changed" before you upgrade: the browser needs a key, and some calls that 
   `SeleniumLibrary` and other tools that go through geckodriver cannot drive the browser any more. See
   [test runners](https://github.com/oss-invisible/playwright/blob/main/docs/integrations/test-runners.md).
 - Pins invisible-core 80.94.0 on the engine firefox-80 (Firefox 162.0.2).
+- The first page of a new profile no longer waits for Firefox's first-startup tasks, up to 30 s on a network that drops
+  connections: the browser no longer starts with `-first-startup`, and the prefs that Mozilla's rollouts set for every release
+  user (`network.http.happy_eyeballs_enabled`, `dom.fetch.streaming_upload`) are written before it starts.
+- The Debugger panel of the browser's developer tools attaches to the page, as in Firefox. Before, it never did: a preference
+  of this package kept it out.
 - The browser archive now ships the OpenH264 and Widevine modules and is about 18 MB bigger, so H.264 over WebRTC and Widevine
   are there from the first page of a new profile. Firefox does not download them again while Mozilla serves the same versions.
 - With the same seed, about six seeds in ten now declare a disk of another size than in 79, because sizes now follow the C:
@@ -410,6 +415,8 @@ Memory and resources:
 - A launch cancelled as the browser starts no longer leaves a background thread of the persona file running.
 
 ### Known limits
+- On a network that silently drops connections, the first page of a profile that has never been started opens after 30 s, as in a
+  retail Firefox at its first start (it waits for its first-startup tasks).
 - On a page that is not in the foreground, the first key can be lost.
 - With the two calls ordered above, `click`, `goto` and the other actions, `eval_on_selector`, `eval_on_selector_all`,
   `element_handle.query_selector_all` and `wait_for_selector` are not ordered yet; over `launch_server` the order in which two calls
@@ -481,11 +488,12 @@ and the suite that runs before the upload stopped on it; 77.65.2 makes that orde
 - The version of Windows comes from the seed, not from the host. Each seed declares one (`10.0.<build>.<revision>`), and every process of
   the browser reads it where Firefox asks Windows for its version: the version calls and the registry values of the version. Every way
   this package starts the browser hands that version to the engine.
-- The first page of a new profile reads the prefs that Mozilla's rollouts set for every release user
-  (`network.http.happy_eyeballs_enabled`, `dom.fetch.streaming_upload`): they are written before the browser starts. Before, the first
-  page could load before Firefox had applied them.
-- The Debugger panel of the browser's developer tools attaches to the page, as in Firefox. Before, it never did: a preference
-  of this package kept it out.
+- On a new profile the browser starts as the Firefox installer starts it the first time (`-first-startup`), and the first page loads after
+  Firefox has finished its first startup and has put back the prefs of the rollouts it is enrolled in, as in a Firefox a user starts.
+  Before, the first page could load with the prefs of a Firefox that had not reached that point yet (for example
+  `network.http.happy_eyeballs_enabled`). The first page of a new profile opens about one second later for this (measured on Windows:
+  1.6 s against 0.5 s); when the network does not answer Firefox's first-startup requests the wait ends after 30 s. A profile that
+  already exists does not wait.
 - The exit behind a proxy is measured with every form of destination the proxy may accept: by address (IPv4 and IPv6) and by name, each
   once and side by side, with a twin on port 80. From the answers the core reads which forms the proxy accepts, the address of each
   family, and whether the exit is the same network from one connection to the next.
