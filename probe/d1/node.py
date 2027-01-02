@@ -1,7 +1,7 @@
 """The node tests of the engine on several trees of it, one process a file. Only numbers and a short hash of the name of a red
 file leave the machine.
 
-    python probe/d1/node.py <folder with line/, form/, formred/ and nofallback/>
+    python probe/d1/node.py <folder with line/, form/ and formred/>
 
 formred is the form before the answer to the question of the reputation check with the new proof: only that proof is run there.
 """
@@ -30,7 +30,7 @@ def one(file):
 
 
 def main(root):
-    for arm in ("line", "form", "formred", "nofallback"):
+    for arm in ("line", "form", "formred"):
         files = sorted(Path(root, arm, "juggler", "tests").glob(PROOF if arm == "formred" else "*.test.mjs"))
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             done = list(pool.map(one, files))

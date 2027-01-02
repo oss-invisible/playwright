@@ -1,4 +1,5 @@
 """H: a program downloaded through a proxy of the lab, with the log of the reputation check, on ours and on retail Firefox.
+S: a file a sandboxed iframe (no allow-downloads) asks for, with the same page without the sandbox as the control.
 
     python probe/d1/h.py ours <arm>      (INVPW_BINARY_PATH, INVISIBLE_SEAL_FILE name the arm's engine)
     python probe/d1/h.py retail          (INVPW_RETAIL_FIREFOX names the binary)
@@ -23,6 +24,7 @@ from cd import SEEN, Handler, Server, ask, case, describe, start, watch  # noqa:
 
 MODULES = "ApplicationReputation:5,nsHttp:3"
 AUTO = b"<!doctype html><title>lab</title><body><script>setTimeout(function(){location.href='/setup.exe'},1500)</script>"
+BOXED = b"<!doctype html><title>lab</title><iframe sandbox='allow-scripts' src='/inner'></iframe>"
 
 
 class Lab(Handler):
@@ -32,6 +34,11 @@ class Lab(Handler):
             self.close_connection = True
             self._send(AUTO, "text/html; charset=utf-8")
         else:
+            if self.path.endswith("/boxed"):
+                SEEN.append((time.monotonic(), "/boxed"))
+                self.close_connection = True
+                self._send(BOXED, "text/html; charset=utf-8")
+                return
             super().do_GET()
 
 
@@ -87,6 +94,53 @@ def ours(arm):
     case(arm, "H", run)
 
 
+def boxed_ours(arm):
+    for name, path in (("S-boxed", "boxed"), ("S-open", "frame")):
+        def run(path=path):
+            port = serve()
+            mark = len(SEEN)
+            session, browser = start(extra_prefs=prefs_of(port))
+            try:
+                context = browser.new_context(accept_downloads=True)
+                page = context.new_page()
+                heard, downloads = watch(context, page)
+                page.goto("http://lab.example/" + path)
+                page.wait_for_timeout(8000)
+                text = describe(context, heard, downloads)
+            finally:
+                session.__exit__(None, None, None)
+            return "%s file_requests=%d" % (text, sum(1 for _, p in SEEN[mark:] if p == "/file.bin"))
+
+        case(arm, name, run)
+
+
+def boxed_retail():
+    for name, path in (("S-boxed", "boxed"), ("S-open", "frame")):
+        def run(path=path):
+            port = serve()
+            profile = Path(tempfile.mkdtemp(prefix="d1-profile-"))
+            downloads = Path(tempfile.mkdtemp(prefix="d1-downloads-"))
+            prefs = dict(RETAIL_PREFS, **prefs_of(port))
+            prefs["browser.download.dir"] = str(downloads)
+            (profile / "user.js").write_text("".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in sorted(prefs.items())),
+                                             encoding="utf-8")
+            mark = len(SEEN)
+            process = subprocess.Popen([os.environ["INVPW_RETAIL_FIREFOX"], "-no-remote", "-profile", str(profile), "http://lab.example/" + path],
+                                       env=dict(os.environ, MOZ_LAUNCHER_PROCESS="0", MOZ_CRASHREPORTER_DISABLE="1"),
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                end = time.monotonic() + 40
+                while time.monotonic() < end and not any(p == "/file.bin" for _, p in SEEN[mark:]):
+                    time.sleep(0.5)
+                time.sleep(8)
+            finally:
+                kill_tree(process)
+            saved = sum(1 for p in downloads.iterdir() if p.is_file())
+            return "saved=%d file_requests=%d" % (saved, sum(1 for _, p in SEEN[mark:] if p == "/file.bin"))
+
+        case("retail", name, run)
+
+
 def retail():
     def run():
         port = serve()
@@ -118,5 +172,7 @@ def retail():
 if __name__ == "__main__":
     if sys.argv[1] == "retail":
         retail()
+        boxed_retail()
     else:
         ours(sys.argv[2])
+        boxed_ours(sys.argv[2])

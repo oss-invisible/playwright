@@ -20,25 +20,25 @@ env:
   SEAL_TAG: firefox-80
   CORE_REF: 16121285ee660a98c6a9cc41c5e490cff9d3a67f
   MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
-  VARIANTS_SHA: 81bc904f3b006d7b4a3d0b3b1281935fc6d68486
+  VARIANTS_SHA: ded3dfb909a2f77eb9af3979dda467df9b01c159
 
 jobs:
   a:
     name: ${{ matrix.kind }} ${{ matrix.leg }} ${{ matrix.arm }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
-    timeout-minutes: ${{ matrix.kind == 'e2e' && 30 || 14 }}
+    timeout-minutes: ${{ matrix.kind == 'e2e' && 30 || 18 }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {leg: linux-x86_64, arm: form5, kind: suite}
-          - {leg: win-x86_64, arm: form5, kind: suite}
+          - {leg: linux-x86_64, arm: form6, kind: suite}
+          - {leg: win-x86_64, arm: form6, kind: suite}
           - {leg: linux-x86_64, arm: form3, kind: e2e}
           - {leg: win-x86_64, arm: form3, kind: e2e}
-          - {leg: linux-x86_64, arm: form5, kind: e2e}
-          - {leg: win-x86_64, arm: form5, kind: e2e}
-          - {leg: linux-x86_64, arm: form3 form4, kind: h}
-          - {leg: win-x86_64, arm: form3 form4, kind: h}
+          - {leg: linux-x86_64, arm: form6, kind: e2e}
+          - {leg: win-x86_64, arm: form6, kind: e2e}
+          - {leg: linux-x86_64, arm: line form6, kind: h}
+          - {leg: win-x86_64, arm: line form6, kind: h}
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -161,7 +161,7 @@ jobs:
           code=$?
           set -e
           rm -f "$RUNNER_TEMP/variants.json"
-          allowed='^(form3|form4|form5): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
+          allowed='^(line|form3|form6): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -273,7 +273,7 @@ jobs:
           true
       - name: A program downloaded, the log of its reputation check, ours and retail
         if: matrix.kind == 'h'
-        timeout-minutes: 8
+        timeout-minutes: 10
         shell: bash
         env:
           TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
@@ -287,7 +287,7 @@ jobs:
             shift
             local cmd=(python probe/d1/h.py "$@")
             if [ "$RUNNER_OS" != Windows ]; then cmd=(dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}"); fi
-            timeout 3m "${cmd[@]}" > "$RUNNER_TEMP/$label.out" 2>&1
+            timeout 4m "${cmd[@]}" > "$RUNNER_TEMP/$label.out" 2>&1
             echo "TEST $label exit $?" >> tests.log
             grep '^ROW ' "$RUNNER_TEMP/$label.out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-400 | tee -a tests.log
             grep -oE '[A-Za-z]+(Error|Exception)' "$RUNNER_TEMP/$label.out" | sort | uniq -c
