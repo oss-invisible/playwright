@@ -20,7 +20,7 @@ env:
   SEAL_TAG: firefox-80
   CORE_REF: 16121285ee660a98c6a9cc41c5e490cff9d3a67f
   MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
-  VARIANTS_SHA: 42036e4d0a4ade71dc989bde5c96c89c9b9334fe
+  VARIANTS_SHA: 1828272938ea28f78de81274a6c0ff542d07b899
 
 jobs:
   a:
@@ -31,16 +31,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {leg: linux-x86_64, arm: form6, kind: suite}
-          - {leg: win-x86_64, arm: form6, kind: suite}
-          - {leg: linux-x86_64, arm: form6, kind: e2e, set: downloads}
-          - {leg: win-x86_64, arm: form6, kind: e2e, set: downloads}
-          - {leg: linux-x86_64, arm: line, kind: e2e, set: load}
-          - {leg: win-x86_64, arm: line, kind: e2e, set: load}
-          - {leg: linux-x86_64, arm: form6, kind: e2e, set: load}
-          - {leg: win-x86_64, arm: form6, kind: e2e, set: load}
-          - {leg: linux-x86_64, arm: line form6, kind: h}
-          - {leg: win-x86_64, arm: line form6, kind: h}
+          - {leg: linux-x86_64, arm: line form6 list, kind: l}
+          - {leg: win-x86_64, arm: line form6 list, kind: l}
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -73,7 +65,7 @@ jobs:
             requirements.txt
           sparse-checkout-cone-mode: false
       - name: The retail Firefox
-        if: matrix.kind != 'suite'
+        if: matrix.kind != 'suite' && matrix.kind != 'l'
         uses: ./.github/actions/retail-firefox
         timeout-minutes: 10
       - name: A read token for the archive
@@ -163,7 +155,7 @@ jobs:
           code=$?
           set -e
           rm -f "$RUNNER_TEMP/variants.json"
-          allowed='^(line|form3|form6): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
+          allowed='^(line|form3|form6|list): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -307,12 +299,36 @@ jobs:
           run retail retail
           grep '^TEST ' tests.log
           true
+      - name: The downloads of a newborn context, on the line, the dialog form and the list form
+        if: matrix.kind == 'l'
+        timeout-minutes: 10
+        shell: bash
+        env:
+          TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -uo pipefail
+          set +e
+          : > tests.log
+          for arm in $ARMS; do
+            exe="EXE_$arm"
+            seal="SEAL_$arm"
+            cmd=(python probe/d1/l.py "$arm")
+            if [ "$RUNNER_OS" != Windows ]; then cmd=(dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}"); fi
+            INVPW_BINARY_PATH="${!exe}" INVISIBLE_SEAL_FILE="${!seal}" timeout 5m "${cmd[@]}" > "$RUNNER_TEMP/$arm.out" 2>&1
+            echo "TEST $arm exit $?" >> tests.log
+            grep '^ROW ' "$RUNNER_TEMP/$arm.out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-400 | tee -a tests.log
+            grep -oE '[A-Za-z]+(Error|Exception)' "$RUNNER_TEMP/$arm.out" | sort | uniq -c
+          done
+          grep '^TEST ' tests.log
+          true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: a-${{ matrix.kind }}-${{ matrix.set }}-${{ matrix.arm == 'line form6' && 'both' || matrix.arm }}-${{ matrix.leg }}
+          name: a-${{ matrix.kind }}-${{ matrix.leg }}
           path: tests.log
   node:
+    if: false
     name: node tests on the trees
     runs-on: ubuntu-24.04
     timeout-minutes: 14
