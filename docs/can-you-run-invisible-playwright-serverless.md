@@ -134,10 +134,9 @@ RUN python -m invisible_playwright fetch
 # ... your worker entrypoint ...
 ```
 
-The browser takes commands only with a [tracking](tracking.md) key. Give the worker
+The browser takes commands only with a tracking key. Give the worker
 `INVISIBLE_KEY` as a secret, never inside the image, and set `INVISIBLE_TRACKING_DIR`
-to a folder it can write to (on a read-only filesystem, one under `/tmp`): see
-[Servers, containers and CI](tracking.md#servers-containers-and-ci).
+to a folder it can write to (on a read-only filesystem, one under `/tmp`).
 
 ## What the stealth actually does for you here, and what it does not
 

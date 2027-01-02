@@ -143,8 +143,8 @@ COPY scrape.py .
 CMD ["python", "scrape.py"]
 ```
 
-Run the container with your [tracking](tracking.md) key in `INVISIBLE_KEY`: the
-browser takes commands only with one ([Servers, containers and CI](tracking.md#servers-containers-and-ci)). On a server
+Run the container with your tracking key in `INVISIBLE_KEY`: the
+browser takes commands only with one. On a server
 without a container, run `invisible-playwright key` there once.
 
 For everything else that comes up when packaging this into an image (cache location, the

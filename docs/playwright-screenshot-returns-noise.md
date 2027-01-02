@@ -38,7 +38,7 @@ uv add invisible-playwright
 uv run invisible-playwright key    # once: your free personal key
 ```
 
-You need `key` once per machine. It turns [tracking](tracking.md) on.
+You need `key` once per machine. It turns tracking on.
 
 ```python
 from invisible_playwright import InvisiblePlaywright
@@ -134,5 +134,4 @@ when the problem is the page rather than the capture.
 a Firefox patched at the C++ level driven by stock Playwright.*
 
 If your screenshots carry noise, upgrade: `uv pip install -U invisible-playwright`.
-A new version may ask for a free tracking key: run `invisible-playwright key` once
-([Tracking](tracking.md)).
+A new version may ask for a free tracking key: run `invisible-playwright key` once.

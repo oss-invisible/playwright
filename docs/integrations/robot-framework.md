@@ -41,7 +41,7 @@ uv run rfbrowser init
 uv run invisible-playwright key    # once: your free personal key
 ```
 
-You need `key` once per machine. It turns [tracking](../tracking.md) on.
+You need `key` once per machine. It turns tracking on.
 
 A small library, `invisible_profile.py`, writes the profile:
 
@@ -125,7 +125,7 @@ the wrong trade if the suite is pointed at something that scores behaviour.
 
 From version 80, `SeleniumLibrary` cannot drive this browser: it goes through geckodriver,
 and the browser answers only to clients that keep a diary of commands
-([tracking](../tracking.md)). Use `Browser`, as above. Versions up to 79 are not affected.
+(tracking). Use `Browser`, as above. Versions up to 79 are not affected.
 
 ## Checking it worked
 

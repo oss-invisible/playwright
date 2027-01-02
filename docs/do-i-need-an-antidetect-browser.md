@@ -145,7 +145,7 @@ uv add invisible-playwright
 uv run invisible-playwright key    # once: your free personal key
 ```
 
-You need `key` once per machine. It turns [tracking](tracking.md) on.
+You need `key` once per machine. It turns tracking on.
 
 That is the engine layer, in full, scriptable. What it does not print is a
 managed clean IP - you passed that in yourself.

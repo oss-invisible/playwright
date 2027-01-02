@@ -23,8 +23,7 @@ Read "Changed" before you upgrade: the browser needs a key, and some calls that 
 - **The browser takes commands only with a personal key, and a key turns tracking on.** Get it once with `invisible-playwright key`
   (you need a GitHub account); servers and CI pass it in `INVISIBLE_KEY`. Tracking is a diary of the commands your script
   sends to the browser, sent to the project's server when the browser closes. It is tied to your email address and can be used
-  to report misuse, including to the police. Playwright started on the patched Firefox by another tool needs the key too. What
-  is recorded and for how long: [docs/tracking.md](https://github.com/oss-invisible/playwright/blob/main/docs/tracking.md).
+  to report misuse, including to the police. Playwright started on the patched Firefox by another tool needs the key too.
 - **Marionette, WebDriver BiDi and the developer tools port are closed.** Cypress, WebdriverIO, Nightwatch, Robot Framework's
   `SeleniumLibrary` and other tools that go through geckodriver cannot drive the browser any more. See
   [test runners](https://github.com/oss-invisible/playwright/blob/main/docs/integrations/test-runners.md).

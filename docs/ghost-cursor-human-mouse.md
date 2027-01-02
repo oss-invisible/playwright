@@ -101,7 +101,7 @@ uv add invisible-playwright python-ghost-cursor
 uv run invisible-playwright key    # once: your free personal key
 ```
 
-You need `key` once per machine. It turns [tracking](tracking.md) on.
+You need `key` once per machine. It turns tracking on.
 
 ```python
 import os

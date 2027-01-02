@@ -9,7 +9,7 @@ nav_order: 6
 
 From version 80, Cypress, WebdriverIO and Nightwatch cannot drive this browser. They
 drive Firefox through geckodriver, and the browser answers only to clients that keep a
-diary of commands ([tracking](../tracking.md)). The same holds for any other tool that
+diary of commands (tracking). The same holds for any other tool that
 drives Firefox through geckodriver, Marionette, WebDriver BiDi or the developer tools
 port. TestCafe still starts this browser. Versions up to 79 are not affected.
 
