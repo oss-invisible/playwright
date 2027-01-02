@@ -50,6 +50,7 @@ class _Files:
 
         class Handler(http.server.BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"  # of HTTP/1.0 Firefox takes a body cut short as whole
+            disable_nagle_algorithm = True  # a server of the tests never waits for an ack
 
             def log_message(self, *args):
                 pass

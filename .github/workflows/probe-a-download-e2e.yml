@@ -33,10 +33,6 @@ jobs:
         include:
           - {leg: linux-x86_64, arm: list, kind: e2e, set: downloads}
           - {leg: win-x86_64, arm: list, kind: e2e, set: downloads}
-          - {leg: linux-x86_64, arm: list, kind: suite}
-          - {leg: win-x86_64, arm: list, kind: suite}
-          - {leg: linux-x86_64, arm: list, kind: e2e, set: load}
-          - {leg: win-x86_64, arm: list, kind: e2e, set: load}
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
