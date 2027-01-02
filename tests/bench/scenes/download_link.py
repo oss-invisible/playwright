@@ -8,6 +8,6 @@ PAGE = """<!doctype html><meta charset=utf-8><title>download_link</title>
 POINTS = {"get": (160, 120), "next": (160, 320)}
 HEAR = "click blur focus".split()
 READ = ["document.hasFocus()", "document.visibilityState", "document.activeElement.id"]
-STEPS = [("click", "get", 80), ("wait", 2000), ("click", "next", 80), ("wait", 500)]
+STEPS = [("mouseclick", "get", 80), ("wait", 2000), ("mouseclick", "next", 80), ("wait", 500)]
 MUST = ["click"]
 TRIALS = 8
