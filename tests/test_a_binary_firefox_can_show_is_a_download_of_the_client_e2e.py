@@ -36,10 +36,11 @@ def test_a_binary_firefox_can_show_is_a_download_of_the_client(firefox_binary, n
             context = browser.new_context(accept_downloads=True)
             page = context.new_page()
             page.goto("http://127.0.0.1:%d/" % server.server_address[1])
-            with page.expect_download(timeout=20_000) as info:
-                page.click("#" + name)
-            assert info.value.failure() is None
-            page.wait_for_timeout(2000)
+            # twice: the second is a download too, and it ends after whatever the end of the first one started
+            for _ in range(2):
+                with page.expect_download(timeout=60_000) as info:
+                    page.click("#" + name)
+                assert info.value.failure() is None
             assert len(context.pages) == 1
     finally:
         server.shutdown()
