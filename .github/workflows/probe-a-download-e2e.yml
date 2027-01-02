@@ -24,7 +24,7 @@ env:
 
 jobs:
   a:
-    name: ${{ matrix.kind }} ${{ matrix.leg }} ${{ matrix.arm }}
+    name: ${{ matrix.kind }} ${{ matrix.set }} ${{ matrix.leg }} ${{ matrix.arm }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
     timeout-minutes: ${{ matrix.kind == 'e2e' && 30 || 18 }}
     strategy:
@@ -33,10 +33,12 @@ jobs:
         include:
           - {leg: linux-x86_64, arm: form6, kind: suite}
           - {leg: win-x86_64, arm: form6, kind: suite}
-          - {leg: linux-x86_64, arm: form3, kind: e2e}
-          - {leg: win-x86_64, arm: form3, kind: e2e}
-          - {leg: linux-x86_64, arm: form6, kind: e2e}
-          - {leg: win-x86_64, arm: form6, kind: e2e}
+          - {leg: linux-x86_64, arm: form6, kind: e2e, set: downloads}
+          - {leg: win-x86_64, arm: form6, kind: e2e, set: downloads}
+          - {leg: linux-x86_64, arm: line, kind: e2e, set: load}
+          - {leg: win-x86_64, arm: line, kind: e2e, set: load}
+          - {leg: linux-x86_64, arm: form6, kind: e2e, set: load}
+          - {leg: win-x86_64, arm: form6, kind: e2e, set: load}
           - {leg: linux-x86_64, arm: line form6, kind: h}
           - {leg: win-x86_64, arm: line form6, kind: h}
     env:
@@ -197,7 +199,11 @@ jobs:
           set -uo pipefail
           set +e
           files=()
-          for f in test_downloads_after_the_close_answer_as_stock_e2e test_a_download_is_saved_checked_and_ended_by_firefox_e2e test_download_is_intercepted_e2e test_a_tiny_download_on_a_served_browser_is_saved_e2e test_popup_destinations_e2e test_what_the_client_has_when_a_page_is_born_e2e test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e test_fission_frames_dialogs_downloads_popups_e2e test_load_of_many_browsers_e2e test_an_engine_that_is_killed_ends_the_browser_e2e test_no_first_click_is_lost_while_a_served_browser_serves_many_clients_e2e test_the_ordinary_loads_of_a_page_are_not_held_back_e2e test_the_tap_tells_what_juggler_tells_e2e; do files+=("tests/$f.py"); done
+          case "${{ matrix.set }}" in
+            downloads) set -- test_downloads_after_the_close_answer_as_stock_e2e test_a_download_is_saved_checked_and_ended_by_firefox_e2e test_download_is_intercepted_e2e test_a_tiny_download_on_a_served_browser_is_saved_e2e test_popup_destinations_e2e test_what_the_client_has_when_a_page_is_born_e2e test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e test_fission_frames_dialogs_downloads_popups_e2e ;;
+            *) set -- test_load_of_many_browsers_e2e test_an_engine_that_is_killed_ends_the_browser_e2e test_no_first_click_is_lost_while_a_served_browser_serves_many_clients_e2e test_the_ordinary_loads_of_a_page_are_not_held_back_e2e test_the_tap_tells_what_juggler_tells_e2e ;;
+          esac
+          for f in "$@"; do files+=("tests/$f.py"); done
           : > tests.log
           common=(-o addopts= -o junit_family=xunit2 -v -p no:cacheprovider -p no:rerunfailures --timeout 300 --timeout-method thread)
           run() {  # label, minutes, then the arguments of pytest
@@ -213,8 +219,8 @@ jobs:
               echo "TEST $label passed seen $(grep -cE 'PASSED +tests/' "$RUNNER_TEMP/$label.pytest")" >> tests.log
             fi
           }
-          run parallel 13m -m "not wall_clock" -n 4 --dist loadfile --max-worker-restart 0
-          run alone 6m -m "wall_clock"
+          run parallel 14m -m "not wall_clock" -n 4 --dist loadfile --max-worker-restart 0
+          run alone 4m -m "wall_clock"
           grep -E '^(TEST|HEARD) ' tests.log | cut -c1-1000
           python - >> tests.log <<'PY'
           import glob, os, re, xml.etree.ElementTree as ET
@@ -222,8 +228,9 @@ jobs:
               for case in ET.parse(path).getroot().iter("testcase"):
                   for bad in [c for c in case if c.tag == "failure"]:
                       said = (bad.get("message") or "").splitlines()[0]
-                      if said.startswith("AssertionError: ours {") and not re.search("juggler|chrome://|resource://", said, re.I):
-                          print("WHOLE %s %s" % (case.get("name"), said[:3000]))
+                      whole = " ".join((bad[0].get("message") or "").split())
+                      if not re.search("juggler|chrome://|resource://", whole, re.I):
+                          print("WHOLE %s %s" % (case.get("name"), whole[:1500]))
           PY
           grep -E '^WHOLE ' tests.log
           true
@@ -303,7 +310,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: a-${{ matrix.kind }}-${{ matrix.leg }}
+          name: a-${{ matrix.kind }}-${{ matrix.set }}-${{ matrix.arm == 'line form6' && 'both' || matrix.arm }}-${{ matrix.leg }}
           path: tests.log
   node:
     name: node tests on the trees
