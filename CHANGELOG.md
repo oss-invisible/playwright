@@ -484,6 +484,8 @@ and the suite that runs before the upload stopped on it; 77.65.2 makes that orde
 - The first page of a new profile reads the prefs that Mozilla's rollouts set for every release user
   (`network.http.happy_eyeballs_enabled`, `dom.fetch.streaming_upload`): they are written before the browser starts. Before, the first
   page could load before Firefox had applied them.
+- The Debugger panel of the browser's developer tools attaches to the page, as in Firefox. Before, it never did: a preference
+  of this package kept it out.
 - The exit behind a proxy is measured with every form of destination the proxy may accept: by address (IPv4 and IPv6) and by name, each
   once and side by side, with a twin on port 80. From the answers the core reads which forms the proxy accepts, the address of each
   family, and whether the exit is the same network from one connection to the next.
