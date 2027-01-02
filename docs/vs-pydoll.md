@@ -150,7 +150,7 @@ uv add invisible-playwright
 uv run invisible-playwright key    # once: your free personal key
 ```
 
-You need `key` once per machine. It turns [tracking](tracking.md) on.
+You need `key` once per machine. It turns tracking on.
 
 If your project is committed to Chrome and to an async Python API of its own, and
 your machines have real GPUs so hand-adapting one fingerprint profile is a cost you
