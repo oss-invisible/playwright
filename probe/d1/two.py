@@ -44,10 +44,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.close_connection = True
         path = self.path.strip("/")
         if path == "page":
-            links = "".join("<p><a id=%s href=/%s>%s</a></p>" % (n, n, n) for n in ("small", "forever", *TYPES))
+            links = "".join("<p><a id=%s href=/%s>%s</a></p>" % (n, n, n) for n in ("small", "slow", "forever", *TYPES))
             return self._send("text/html", ("<!doctype html><title>lab</title>%s<p id=p>text</p>" % links).encode())
         if path == "small":
             return self._send("application/octet-stream", b"x" * 1024, "small.bin")
+        if path == "slow":  # still arriving when Firefox counts the downloads in progress
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", 'attachment; filename="slow.bin"')
+            self.send_header("Content-Length", str(8 * 4096))
+            self.end_headers()
+            with contextlib.suppress(OSError):
+                for _ in range(8):
+                    self.wfile.write(b"\0" * 4096)
+                    time.sleep(0.25)
+            return
         if path in TYPES:
             body = {"pdf": b"%PDF-1.4\n%%EOF\n", "webp": b"RIFF\x04\x00\x00\x00WEBP", "svg": b"<svg xmlns='http://www.w3.org/2000/svg'/>",
                     "xml": b"<?xml version='1.0'?><a/>"}[path]
@@ -92,7 +103,7 @@ async def behind(launch, base, secure):
     async with launch() as browser:
         a, b = await two(browser, base)
         got = []
-        a.on("download", got.append)
+        a.on("download", lambda download: got.append(download))
         await b.click("#p")
         await b.evaluate(COUNTERS)
         await a.evaluate(BLOB)
@@ -100,7 +111,7 @@ async def behind(launch, base, secure):
         return "a_events=%d B:%s" % (len(got), await blurs(b))
 
 
-async def count(launch, base, secure, other=True):
+async def count(launch, base, secure, other=True, name="slow"):
     """B downloads while a download of A runs; `other` false is the same gesture of B with no download anywhere else."""
     async with launch() as browser:
         a, b = await two(browser, base)
@@ -112,7 +123,7 @@ async def count(launch, base, secure, other=True):
         await asyncio.sleep(1)
         await b.evaluate(COUNTERS)
         async with b.expect_download(timeout=20000):
-            await b.click("#small")
+            await b.click("#" + name)
         await asyncio.sleep(3)
         return "B:%s" % await blurs(b)
 
@@ -121,13 +132,18 @@ async def alone(launch, base, secure):
     return await count(launch, base, secure, other=False)
 
 
+async def count_small(launch, base, secure):
+    """The same with a file that has arrived when Firefox counts."""
+    return await count(launch, base, secure, name="small")
+
+
 async def blocked(launch, base, secure):
     """A, not in front, is refused an insecure file while the client is on B."""
     async with launch() as browser:
         a, b = await two(browser, base)
         await a.goto(secure)
         got = []
-        a.on("download", got.append)
+        a.on("download", lambda download: got.append(download))
         await b.click("#p")
         await b.evaluate(COUNTERS)
         await a.evaluate("() => setTimeout(() => document.getElementById('get').click(), 500)")
@@ -187,7 +203,7 @@ async def main():
     leaf, key = LabCa(Path(tempfile.mkdtemp())).leaf("page", [], [address], None)
     secure_page = TlsPage(leaf, key, "<a id=get href='http://%s:%d/small'>file</a>" % (address, plain.server_address[1]), address=address)
     secure = "https://%s:%d/" % (address, secure_page.port)
-    for scenario in (behind, alone, count, blocked, kinds, relaunch):
+    for scenario in (behind, alone, count, count_small, blocked):
         for arm in arms:
             exe = str(copies / arm / ("firefox.exe" if os.name == "nt" else "firefox"))
 

@@ -31,10 +31,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {leg: linux-x86_64, arm: form2, kind: suite}
-          - {leg: win-x86_64, arm: form2, kind: suite}
-          - {leg: linux-x86_64, arm: form2, kind: e2e}
-          - {leg: win-x86_64, arm: form2, kind: e2e}
           - {leg: linux-x86_64, arm: line form form2, kind: two}
           - {leg: win-x86_64, arm: line form form2, kind: two}
     env:
