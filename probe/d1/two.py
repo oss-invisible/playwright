@@ -152,6 +152,22 @@ async def blocked(launch, base, secure):
         return "a_events=%d blocked=%s B:%s" % (len(got), failure == "Download blocked.", await blurs(b))
 
 
+async def same(launch, base, secure):
+    """One context with two pages: the one behind downloads by script while the client is on the other, as one person would."""
+    async with launch() as browser:
+        context = await browser.new_context(accept_downloads=True)
+        a, b = await context.new_page(), await context.new_page()
+        for page in (a, b):
+            await page.goto(base + "page")
+        got = []
+        a.on("download", lambda download: got.append(download))
+        await b.click("#p")
+        await b.evaluate(COUNTERS)
+        await a.evaluate(BLOB)
+        await asyncio.sleep(5)
+        return "a_events=%d B:%s" % (len(got), await blurs(b))
+
+
 async def kinds(launch, base, secure):
     """An attachment Firefox can show: whether the client has its event and how many pages its context has after."""
     said = []
@@ -203,7 +219,7 @@ async def main():
     leaf, key = LabCa(Path(tempfile.mkdtemp())).leaf("page", [], [address], None)
     secure_page = TlsPage(leaf, key, "<a id=get href='http://%s:%d/small'>file</a>" % (address, plain.server_address[1]), address=address)
     secure = "https://%s:%d/" % (address, secure_page.port)
-    for scenario in (behind, alone, count, count_small, blocked):
+    for scenario in (behind, alone, count, count_small, blocked, same, relaunch):
         for arm in arms:
             exe = str(copies / arm / ("firefox.exe" if os.name == "nt" else "firefox"))
 

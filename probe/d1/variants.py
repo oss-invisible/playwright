@@ -51,17 +51,22 @@ def is_the_file(name, wanted):
 
 def rewrite(archive, edits, found, private=False):
     files = list(entries(archive.read_bytes()))
-    if not any(is_the_file(name, "juggler/NetworkObserver.js") for name, _ in files):
+    juggler = [name for name, _ in files if is_the_file(name, "juggler/NetworkObserver.js")]
+    if not juggler and not any(is_the_file(name, file) for name, _ in files for file, _, _, _ in edits):
         return 0
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_STORED) as out:
         for name, body in files:
             for file, text, instead, _ in edits:
-                if is_the_file(name, file):
+                if text and is_the_file(name, file):
                     if private:
                         body = body.replace(b"\r\n", b"\n")
                     found[file, text] = found.get((file, text), 0) + body.count(text.encode("utf-8"))
                     body = body.replace(text.encode("utf-8"), instead.encode("utf-8"))
             out.writestr(name, body)
+        for file, text, instead, _ in edits:  # an edit of no text is a file of ours that is not there yet
+            if juggler and not text:
+                found[file, text] = found.get((file, text), 0) + 1
+                out.writestr(juggler[0][:-len("NetworkObserver.js")] + file.rsplit("/", 1)[-1], instead.encode("utf-8"))
     return 1
 
 
@@ -82,7 +87,7 @@ def main():
                 data = json.loads(Path(os.environ["VARIANTS_FILE"]).read_text("utf-8"))
                 wanted = [tuple(edit) for edit in data[variant]]
                 archives, found = copy_with(engine, copies / variant, wanted, True)
-                right = archives == 1 and all(
+                right = archives in (1, 2) and all(
                     found.get((file, text), 0) == times for file, text, _, times in wanted)
                 print("%s: count %s" % (variant, "ok" if right else "differs"))
             except BaseException as error:  # noqa: BLE001  nothing of the file may be printed, a traceback neither

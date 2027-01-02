@@ -20,7 +20,7 @@ env:
   SEAL_TAG: firefox-80
   CORE_REF: 16121285ee660a98c6a9cc41c5e490cff9d3a67f
   MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
-  VARIANTS_SHA: fcd8251904f0ca33de2301390d909e7e2327cb3b
+  VARIANTS_SHA: 7e823946af30fab3b4300df959ecbf1e0a7bb433
 
 jobs:
   a:
@@ -31,8 +31,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {leg: linux-x86_64, arm: line form form2, kind: two}
-          - {leg: win-x86_64, arm: line form form2, kind: two}
+          - {leg: linux-x86_64, arm: form3, kind: suite}
+          - {leg: win-x86_64, arm: form3, kind: suite}
+          - {leg: linux-x86_64, arm: form3, kind: e2e}
+          - {leg: win-x86_64, arm: form3, kind: e2e}
+          - {leg: linux-x86_64, arm: line form form3, kind: two}
+          - {leg: win-x86_64, arm: line form form3, kind: two}
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -151,7 +155,7 @@ jobs:
           code=$?
           set -e
           rm -f "$RUNNER_TEMP/variants.json"
-          allowed='^(line|form|form2): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
+          allowed='^(line|form|form3): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
