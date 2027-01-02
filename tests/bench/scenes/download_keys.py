@@ -9,6 +9,6 @@ POINTS = {"get": (160, 120), "next": (160, 320)}
 HEAR = "keydown keyup click blur focus".split()
 READ = ["document.hasFocus()", "document.activeElement.id"]
 STEPS = [("click", "get", 80), ("wait", 2000), ("down", "KeyA", "a"), ("wait", 80), ("up", "KeyA", "a"), ("wait", 500),
-         ("click", "next", 80), ("wait", 500), ("down", "KeyB", "b"), ("wait", 80), ("up", "KeyB", "b"), ("wait", 300)]
+         ("click", "next", 80), ("wait", 500), ("down", "KeyA", "a"), ("wait", 80), ("up", "KeyA", "a"), ("wait", 300)]
 MUST = ["click"]
 TRIALS = 8
