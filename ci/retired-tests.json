@@ -127,5 +127,201 @@
   "reason": "F369: a DoH confirmation cancelled by the close of the browser writes nothing, so the lab has no rule about a close any more; the test of its notes of the launches and closes goes with that rule",
   "decided_by": "pm",
   "date": "2026-12-26"
+ },
+ {
+  "file": "tests/test_the_retail_reference_of_remote_cli46_is_started_with_first_startup.py",
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work; it held the switch of the retail reference, which the lab no longer has",
+  "date": "2027-01-01",
+  "tests": {
+   "wrapper.unit.all.linux": 16,
+   "wrapper.unit.all.windows": 16
+  }
+ },
+ {
+  "file": "tests/test_the_retail_reference_starts_with_first_startup_whenever_ours_starts_on_a_new_profile.py",
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work; it held the rule of that switch, which the lab no longer has",
+  "date": "2027-01-01",
+  "tests": {
+   "wrapper.unit.all.linux": 8,
+   "wrapper.unit.all.windows": 8
+  }
+ },
+ {
+  "file": "tests/test_the_first_page_of_remote_cli46_reads_the_rollouts_of_nimbus_as_retail_on_a_new_profile.py",
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work; renamed to ..._as_a_retail_that_comes_back_from_its_model.py: the reads stay, the retail they are made on changed",
+  "date": "2027-01-01",
+  "tests": {
+   "wrapper.unit.all.linux": 27,
+   "wrapper.unit.all.windows": 27
+  }
+ },
+ {
+  "file": "tests/test_the_seconds_of_the_linux_dualstack_runs_hold_the_first_startup_wait_and_the_rows_fit_a_gate_leg.py",
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work; renamed to test_the_seconds_of_the_linux_dualstack_runs_fit_a_gate_leg.py: there is no first-startup wait to hold",
+  "date": "2027-01-01",
+  "tests": {
+   "wrapper.unit.all.linux": 4,
+   "wrapper.unit.all.windows": 4
+  }
+ },
+ {
+  "nodeid": "tests/test_dualstack_cells.py::test_the_clock_of_the_launch_starts_with_the_browser_of_the_run_and_not_with_what_the_lab_does_first[retail-with-first-startup]",
+  "suite": "wrapper.unit.all.linux",
+  "count": 1,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_cells.py::test_the_clock_of_the_launch_starts_with_the_browser_of_the_run_and_not_with_what_the_lab_does_first[retail-with-first-startup]",
+  "suite": "wrapper.unit.all.windows",
+  "count": 1,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_a_first_startup_run_that_did_not_read_the_event_is_a_problem_of_the_reference_and_no_green",
+  "suite": "wrapper.unit.all.linux",
+  "count": 6,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_a_first_startup_run_that_did_not_read_the_event_is_a_problem_of_the_reference_and_no_green",
+  "suite": "wrapper.unit.all.windows",
+  "count": 6,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_a_launch_of_ours_that_is_late_is_red_whatever_the_wait_of_the_first_startup",
+  "suite": "wrapper.unit.all.linux",
+  "count": 1,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_a_launch_of_ours_that_is_late_is_red_whatever_the_wait_of_the_first_startup",
+  "suite": "wrapper.unit.all.windows",
+  "count": 1,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_a_state_that_is_neither_timed_out_nor_success_leaves_the_launch_of_retail_whole_and_blocked",
+  "suite": "wrapper.unit.all.linux",
+  "count": 3,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_a_state_that_is_neither_timed_out_nor_success_leaves_the_launch_of_retail_whole_and_blocked",
+  "suite": "wrapper.unit.all.windows",
+  "count": 3,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_a_wait_the_update_ended_without_the_elapsed_the_browser_measured_is_a_problem_of_the_reference",
+  "suite": "wrapper.unit.all.linux",
+  "count": 4,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_a_wait_the_update_ended_without_the_elapsed_the_browser_measured_is_a_problem_of_the_reference",
+  "suite": "wrapper.unit.all.windows",
+  "count": 4,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_the_launch_of_retail_beyond_the_wait_that_ended_at_the_timeout_is_still_blocked",
+  "suite": "wrapper.unit.all.linux",
+  "count": 1,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_the_launch_of_retail_beyond_the_wait_that_ended_at_the_timeout_is_still_blocked",
+  "suite": "wrapper.unit.all.windows",
+  "count": 1,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_the_launch_of_retail_beyond_the_wait_that_the_update_ended_is_still_blocked",
+  "suite": "wrapper.unit.all.linux",
+  "count": 1,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_the_launch_of_retail_beyond_the_wait_that_the_update_ended_is_still_blocked",
+  "suite": "wrapper.unit.all.windows",
+  "count": 1,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_the_retail_reference_of_each_cell_of_the_deadline_starts_with_first_startup",
+  "suite": "wrapper.unit.all.linux",
+  "count": 4,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_the_retail_reference_of_each_cell_of_the_deadline_starts_with_first_startup",
+  "suite": "wrapper.unit.all.windows",
+  "count": 4,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_the_wait_that_ended_at_the_timeout_is_no_load_of_the_machine",
+  "suite": "wrapper.unit.all.linux",
+  "count": 1,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_the_wait_that_ended_at_the_timeout_is_no_load_of_the_machine",
+  "suite": "wrapper.unit.all.windows",
+  "count": 1,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_the_wait_that_the_update_ended_is_no_load_of_the_machine",
+  "suite": "wrapper.unit.all.linux",
+  "count": 2,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
+ },
+ {
+  "nodeid": "tests/test_dualstack_deadlines.py::test_the_wait_that_the_update_ended_is_no_load_of_the_machine",
+  "suite": "wrapper.unit.all.windows",
+  "count": 2,
+  "reason": "the dual-stack lab asks no browser for a first update of Nimbus: ours waits for none on a new profile, so a retail that did would be another piece of work",
+  "decided_by": "less-of-ours-under-juggler",
+  "date": "2027-01-01"
  }
 ]
