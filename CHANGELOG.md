@@ -30,10 +30,8 @@ Read "Changed" before you upgrade: the browser needs a key, and some calls that 
   [test runners](https://github.com/oss-invisible/playwright/blob/main/docs/integrations/test-runners.md).
 - Pins invisible-core 80.94.0 on the engine firefox-80 (Firefox 162.0.2).
 - The first page of a new profile no longer waits for Firefox's first-startup tasks, up to 30 s on a network that drops
-  connections: the browser no longer starts with `-first-startup`, and the prefs that Mozilla's rollouts set for every release
-  user (`network.http.happy_eyeballs_enabled`, `dom.fetch.streaming_upload`) are written before it starts.
-- The Debugger panel of the browser's developer tools attaches to the page, as in Firefox. Before, it never did: a preference
-  of this package kept it out.
+  connections: the browser no longer starts with `-first-startup`, and the pref of the one Mozilla rollout to every release
+  user that a page can feel (`network.http.happy_eyeballs_enabled`) is still written before it starts.
 - The browser archive now ships the OpenH264 and Widevine modules and is about 18 MB bigger, so H.264 over WebRTC and Widevine
   are there from the first page of a new profile. Firefox does not download them again while Mozilla serves the same versions.
 - With the same seed, about six seeds in ten now declare a disk of another size than in 79, because sizes now follow the C:

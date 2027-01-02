@@ -2,13 +2,14 @@
 
 THE KNOWN-BAD INPUT. Ours (``launch_server``, a new profile) has the prefs of the rollouts of Mozilla at birth, as a browser that has been running for a while has them (``invisible_core.prefs``, ``ROLLOUTS``): a rollout that a browser
 that comes back has and ours does not is visible to a page, and the matrix read nothing of what a rollout changes. So the reference of ``remote-cli46`` is retail that comes back from its model (enrolled before its first page), in a run of
-its own because the reads add requests to the site. Two prefs of those rollouts change what a page reads:
+its own because the reads add requests to the site. Two prefs that rollouts of Mozilla have set change what a page reads:
 
 * ``network.http.dictionaries.enable``: the ``Accept-Encoding`` of a request changes only when a dictionary is saved for its URL (``netwerk/protocol/http/nsHttpHandler.cpp`` 685-745: ``Available-Dictionary``, ``Dictionary-Id`` and an
   ``Accept-Encoding`` with ``dcb, dcz``); a dictionary is saved from an HTTPS response with ``Use-As-Dictionary`` (``nsHttpChannel.cpp`` 3812). The lab serves one (``MODEL_DICTIONARY_PATH``) and the path it is for (``MODEL_USE_PATH``), and its
   record of each request keeps ``accept_encoding`` and ``available_dictionary`` as the server sees them;
 * ``dom.fetch.streaming_upload``: with it off a ``ReadableStream`` body becomes the text ``[object ReadableStream]`` with a ``Content-Type`` of ``text/plain`` (``dom/fetch/Request.cpp`` 451-458, 481-495), and ``duplex`` is a ``[Pref]``
-  (``dom/webidl/Request.webidl`` 51, 117): the page reads whether the constructor read ``duplex``, the ``Content-Type`` and whether the interface has ``duplex`` (``cells.measure_model``).
+  (``dom/webidl/Request.webidl`` 51, 117): the page reads whether the constructor read ``duplex``, the ``Content-Type`` and whether the interface has ``duplex`` (``cells.measure_model``). On 2026-12-17 Mozilla replaced the rollout that
+  turned it on with one that holds it off (``disable-fetch-streaming-upload-162``, Bug 2106544), which is the compiled value: the read is what catches a pref of ours that says otherwise.
 
 Without a browser: the server (its paths and its record), the key of the case, the catalogue (which cases carry the reads, derived from it), the order of the reads among the visits of the first destination, the reads of the page, and the
 verdict of the three columns ``model.accept_encoding.first``, ``model.dictionary`` and ``model.upload`` (each equal to retail or a difference; an absent reading of ours is ``unmeasured``, one of retail a problem of the reference).
