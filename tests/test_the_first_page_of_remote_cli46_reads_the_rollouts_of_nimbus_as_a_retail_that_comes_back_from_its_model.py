@@ -2,7 +2,7 @@
 
 THE KNOWN-BAD INPUT. Ours (``launch_server``, a new profile) has the prefs of the rollouts of Mozilla at birth, as a browser that has been running for a while has them (``invisible_core.prefs``, ``ROLLOUTS``): a rollout that a browser
 that comes back has and ours does not is visible to a page, and the matrix read nothing of what a rollout changes. So the reference of ``remote-cli46`` is retail that comes back from its model (enrolled before its first page), in a run of
-its own because the reads add requests to the site. Two prefs that rollouts of Mozilla have set change what a page reads:
+its own because the reads add requests to the site. The retail of that run has the prefs of the rollouts from the enrollments of its model and not from the core, which is what is judged. Two prefs that rollouts of Mozilla have set change what a page reads:
 
 * ``network.http.dictionaries.enable``: the ``Accept-Encoding`` of a request changes only when a dictionary is saved for its URL (``netwerk/protocol/http/nsHttpHandler.cpp`` 685-745: ``Available-Dictionary``, ``Dictionary-Id`` and an
   ``Accept-Encoding`` with ``dcb, dcz``); a dictionary is saved from an HTTPS response with ``Use-As-Dictionary`` (``nsHttpChannel.cpp`` 3812). The lab serves one (``MODEL_DICTIONARY_PATH``) and the path it is for (``MODEL_USE_PATH``), and its
@@ -16,6 +16,7 @@ verdict of the three columns ``model.accept_encoding.first``, ``model.dictionary
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import http.client
 import json
@@ -34,6 +35,7 @@ import _dualstack_matrix as matrix  # noqa: E402
 import _dualstack_services as services  # noqa: E402
 import test_dualstack_matrix_verdict as verdict  # noqa: E402
 import test_dualstack_services as served  # noqa: E402
+from invisible_core.prefs.network import ROLLOUTS  # noqa: E402
 
 pytestmark = pytest.mark.unit
 
@@ -162,6 +164,32 @@ def test_every_cell_that_reads_the_rollouts_is_read_against_a_retail_that_comes_
         assert "first_startup" not in case, "%s: no run of retail is started as the Firefox installer starts it" % cell.id
     reference = matrix.cell_by_id("remote-cli46").ref_family
     assert reference.id == "cli46/standard/model-reads" != matrix.cell_by_id("direct-cli46").ref_family.id, "a run of its own: the reads add requests to the site"
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------- the prefs of that retail
+
+def test_the_retail_that_makes_the_reads_has_the_prefs_of_the_rollouts_from_its_enrollments_and_never_from_the_core(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    given: List[Dict[str, Any]] = []
+
+    class Session(cells.CellRetailSession):
+        def __enter__(self) -> "Session":
+            given.append(self.profile_prefs())
+            return self
+
+        def __exit__(self, *exc: Any) -> None:
+            return None
+
+    monkeypatch.setattr(cells, "CellRetailSession", Session)
+    monkeypatch.setattr(cells.nimbus, "enrolled_pref", lambda model, name: (name, "default", True))
+    monkeypatch.setattr(cells, "wait_for_rollout", lambda session, rollout: {})
+    for reads in (True, False):
+        case = cells.parse_case(case_of(model_reads=reads, profile_model=str(tmp_path)), "retail")
+        with contextlib.ExitStack() as stack:
+            cells.launch_retail(stack, case, "firefox")
+    rollouts = {rollout.pref for rollout in ROLLOUTS}
+    assert rollouts, "the core declares no rollout: nothing is checked"
+    assert not rollouts & set(given[0]), "the retail of the reads was given by user.js what the core says a rollout sets: a value of the core that no Firefox of a user has reads as equal"
+    assert rollouts <= set(given[1]), "a run that reads nothing of the rollouts is started as before"
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the reads of the page

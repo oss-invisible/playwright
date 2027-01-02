@@ -2185,7 +2185,11 @@ def launch_retail(stack: contextlib.ExitStack, case: Dict[str, Any], executable:
     model = Path(case["profile_model"])
     rollout = nimbus.enrolled_pref(model, heorder.ENABLED_PREF)
     launch_starts(case)
-    session = stack.enter_context(CellRetailSession(executable, prefs, RETAIL_CAPABILITIES, profile_model=model))
+    session = CellRetailSession(executable, prefs, RETAIL_CAPABILITIES, profile_model=model)
+    if case["model_reads"]:
+        # The reads are of what the rollouts change, so their prefs are left to the enrollments of the model: given by ``user.js`` from the core, a value that no Firefox of a user has would be in retail too.
+        session.left_to_the_enrolment = tuple(rollout.pref for rollout in ROLLOUTS)
+    stack.enter_context(session)
     opened = Opened(RetailTab(session))
     opened.rollout = wait_for_rollout(session, rollout)
     return opened
