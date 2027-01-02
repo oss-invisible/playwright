@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import re
+import tempfile
 import time
 import warnings
 
@@ -48,11 +49,11 @@ def _being_written(folder, temporary=None):
 
 
 def _temporary_of_the_browser(tmp_path, monkeypatch):
-    """A temporary folder of its own for the browser launched after this, to look at."""
+    """A folder to look at for the temporary files of the browser launched after this: the session makes the browser's temporary
+    folder inside this process's own (core ``SessionFiles``), which Python reads once and keeps."""
     temporary = tmp_path / "temporary"
     temporary.mkdir()
-    for name in ("TMPDIR", "TMP", "TEMP"):
-        monkeypatch.setenv(name, str(temporary))
+    monkeypatch.setattr(tempfile, "tempdir", str(temporary))
     return temporary
 
 

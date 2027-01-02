@@ -20,7 +20,7 @@ env:
   SEAL_TAG: firefox-80
   CORE_REF: 16121285ee660a98c6a9cc41c5e490cff9d3a67f
   MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
-  VARIANTS_SHA: 7911e4dfb5fa36334e56e42d74a237d0a0a23995
+  VARIANTS_SHA: 73aaad19d92165b9c79c8306fbf86572137d18d2
 
 jobs:
   a:
@@ -33,6 +33,10 @@ jobs:
         include:
           - {leg: linux-x86_64, arm: list, kind: e2e, set: downloads}
           - {leg: win-x86_64, arm: list, kind: e2e, set: downloads}
+          - {leg: linux-x86_64, arm: list, kind: suite}
+          - {leg: win-x86_64, arm: list, kind: suite}
+          - {leg: linux-x86_64, arm: list, kind: e2e, set: load}
+          - {leg: win-x86_64, arm: list, kind: e2e, set: load}
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
