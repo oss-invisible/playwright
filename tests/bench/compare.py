@@ -9,6 +9,11 @@ table is named by three comparisons: reference with before, reference with after
 is red by itself (`AGAINST`) also needs before and after apart at `SURE`, and without that the row is `unresolved`: one rule
 for every row, read from one run, because a red is never run again.
 
+A hidden scene is written by somebody who cannot try it. What is wrong with it by itself (`faults`: the reference is
+silent, no arm reads the window, the reference differs from itself) is not a red of the form: the scene is to repair, it is
+counted apart, and it is not measured. A run where no hidden scene is measured is red. `to_repair` names them and says why,
+to whoever writes them and to no file of a run.
+
     python tests/bench/compare.py <records> [<records of the hidden scenes> <folder of the hidden scenes>]
 
 The folder ``BENCH_OUT`` (else the current one) gets the pages, with their values, and ``verdict.json``, which is what a tool reads: it leaves sealed
@@ -63,8 +68,9 @@ def lines(root: Path, name: str):
 
 
 def records(root: Path) -> tuple:
-    """(every trial of every machine with the events its pages sent back and the requests of its key, and the number of
-    keys of the records that belong to no trial)."""
+    """(every trial of every machine with the events its pages sent back and the requests of its key, the number of keys of
+    the records that belong to no trial, and the number of trials whose key another one has: what two of them heard is
+    mixed)."""
     heard, asked = collections.defaultdict(list), collections.defaultdict(list)
     for row in lines(root, "heard.jsonl"):
         heard[row["key"]] += row["events"]
@@ -74,7 +80,8 @@ def records(root: Path) -> tuple:
     for trial in trials:
         trial["events"] = None if trial["error"] else heard.get(trial["key"])
         trial["requests"] = asked.get(trial["key"], [])
-    return trials, len((set(heard) | set(asked)) - {trial["key"] for trial in trials})
+    keys = {trial["key"] for trial in trials}
+    return trials, len((set(heard) | set(asked)) - keys), len(trials) - len(keys)
 
 
 def things(trial: dict, reads: list) -> list:
@@ -258,31 +265,43 @@ def table_arms(chosen: dict) -> list:
     return names
 
 
-def faults(module, trials: list, chosen: dict, seen: dict) -> list:
-    """The reds of one scene and system that are not an answer to a question."""
-    reds, names = [], table_arms(chosen)
+def faults(module, trials: list, chosen: dict, seen: dict) -> tuple:
+    """(the reds of one scene and system that are not an answer to a question, those of them that are the scene's own). The
+    scene's own would be there with no form at all: the reference is not heard, no arm reads the window, the reference
+    differs from itself or has a field that compares nothing. An arm of ours silent where the reference speaks is not."""
+    reds, own, names = [], [], table_arms(chosen)
+
+    def of_the_scene(text: str) -> None:
+        reds.append(text)
+        own.append(text)
+
     expected = module.TRIALS * scenes.MACHINES
+    lost = {arm["name"]: expected - len(seen[arm["name"]].trials) for arm in chosen["arms"]}
+    unheard = lost[names[0]] if lost[names[0]] > LOST else 0  # the trials the reference itself is silent in
     for arm in chosen["arms"]:
-        lost = expected - len(seen[arm["name"]].trials)
-        if lost > LOST and (arm["kind"] != "broken" or getattr(module, "BREAK", "")):
-            reds.append("%d trials of %d of %s were not heard" % (lost, expected, arm["name"]))
+        name = arm["name"]
+        if lost[name] > LOST and (arm["kind"] != "broken" or getattr(module, "BREAK", "")):
+            add = of_the_scene if name == names[0] or lost[name] - unheard <= LOST else reds.append
+            add("%d trials of %d of %s were not heard" % (lost[name], expected, name))
     retail = [t for t in trials if t["arm"] == names[0] and t["events"] is not None]
     for event in module.MUST:
         missing = sum(1 for t in retail if event not in {e["type"] for e in t["events"]})
         if missing > 0.1 * len(retail):
-            reds.append("the reference did not hear `%s` in %d trials of %d" % (event, missing, len(retail)))
+            of_the_scene("the reference did not hear `%s` in %d trials of %d" % (event, missing, len(retail)))
     content = "%dx%d" % scenes.CONTENT
+    views = {arm: {e.get("inner") for t in trials if t["arm"] == arm and t["events"] for e in t["events"]} - {None}
+             for arm in names}
     for arm in names:
-        views = {e.get("inner") for t in trials if t["arm"] == arm and t["events"] for e in t["events"]} - {None}
-        if seen[arm].trials and views != {content}:
-            reds.append("the content of the window of %s is %s, not %s"
-                        % (arm, " and ".join(sorted(views)) or "not read", content))
+        if seen[arm].trials and views[arm] != {content}:
+            add = reds.append if any(views.values()) else of_the_scene
+            add("the content of the window of %s is %s, not %s"
+                % (arm, " and ".join(sorted(views[arm])) or "not read", content))
     reference = seen[names[0]]
     blocks = [Seen(module, chosen["arms"][0], [t for t in retail if t["block"] == block])
               for block in range(scenes.BLOCKS)]
-    own = [row_name(key) for key in keys_of(*blocks) if blocks[1].differs(blocks[0], key, NEAR)]
-    if own:
-        reds.append("the reference differs from itself: %s" % "; ".join(own[:6]))
+    noisy = [row_name(key) for key in keys_of(*blocks) if blocks[1].differs(blocks[0], key, NEAR)]
+    if noisy:
+        of_the_scene("the reference differs from itself: %s" % "; ".join(noisy[:6]))
     sparse, thrown = [], collections.defaultdict(set)
     for key in (key for key in keys_of(reference) if key[1] is not None):
         values = column(reference.trials, key)
@@ -293,18 +312,21 @@ def faults(module, trials: list, chosen: dict, seen: dict) -> list:
                 and max(texts.values()) < sees(len(values)) * len(values)):
             sparse.append(row_name(key))
     if sparse:
-        reds.append("a field of the reference with no value common enough to be missed, so it compares nothing: %s"
-                    % "; ".join(sparse[:6]))
-    return reds + ["`%s` threw in every trial of the reference" % field[6:]
-                   for field, did in sorted(thrown.items()) if did == {True}]
+        of_the_scene("a field of the reference with no value common enough to be missed, so it compares nothing: %s"
+                     % "; ".join(sparse[:6]))
+    for field, did in sorted(thrown.items()):
+        if did == {True}:
+            of_the_scene("`%s` threw in every trial of the reference" % field[6:])
+    return reds, own
 
 
 def compare(module, trials: list, chosen: dict) -> tuple:
     """One system and scene: its rows (name, a cell for each arm of the table, word), the legend, the reds, what the form
-    broken on purpose showed (family, rows, times, requests; or None) and the facts of each arm."""
+    broken on purpose showed (family, rows, times, requests; or None), the facts of each arm and which of the reds are the
+    scene's own (``faults``)."""
     seen = {arm["name"]: Seen(module, arm, trials) for arm in chosen["arms"]}
     three = [seen[name] for name in table_arms(chosen)]
-    reds = faults(module, trials, chosen, seen)
+    reds, own = faults(module, trials, chosen, seen)
     broken = next((arm["name"] for arm in chosen["arms"] if arm["kind"] == "broken"), None)
     control = None
     if broken and getattr(module, "BREAK", ""):
@@ -315,12 +337,13 @@ def compare(module, trials: list, chosen: dict) -> tuple:
         control = module.BREAK, counts["other"], counts["time"], counts["request"]
         if not counts["other"]:
             reds.append("the form broken on purpose (%s) was not seen" % module.BREAK)
+            own.append(reds[-1])
     rows, legend = [], {}
     for key in keys_of(*three):
         word = state(*three, key)
         if word:
             rows.append((row_name(key), *(show(column(one.trials, key), legend) for one in three), word))
-    return rows, legend, reds, control, seen
+    return rows, legend, reds, control, seen, own
 
 
 def judge(states: dict) -> str:
@@ -417,25 +440,27 @@ def heard_of(module, seen: dict, chosen: dict) -> tuple:
 
 
 def hidden_counts(records_folder: Path, scene_folder: str, chosen: dict) -> tuple:
-    """The page of the hidden scenes, the number of their reds, and what ``verdict.json`` counts of them. Counts only:
-    the page, the gestures and what was heard of them are private, sealed or not."""
+    """The page of the hidden scenes, the number of their reds, what ``verdict.json`` counts of them, the trials heard and
+    due, and the trials taken twice. Counts only: the page, the gestures and what was heard of them are private, sealed or
+    not."""
     back = next((q["arms"][0] for q in chosen.get("questions", []) if q["ask"] == "back"), None)
     columns = list(COUNTED) + (["gone, and gone from `%s` too" % back] if back else [])
     page = ["", "## Hidden scenes (counts only)", "", "| scene | system | %s | RED |" % " | ".join(columns),
             "|---" * (len(columns) + 3) + "|"]
-    reds, totals, heard, due, there = 0, collections.Counter(), 0, 0, set()
+    reds, totals, heard, due, there, repair, twice = 0, collections.Counter(), 0, 0, set(), set(), 0
     try:
-        everything, stray = records(records_folder)
+        everything, stray, twice = records(records_folder)
         reds += bool(stray)
         wanted = scenes.load(hidden=scene_folder)
         assert wanted, "no hidden scene"
         for name, module in wanted.items():
             for system in scenes.SYSTEMS:
                 mine = [t for t in everything if t["os"] == system and t["scene"] == name]
-                rows, _, red, _, seen = compare(module, mine, chosen)
+                rows, _, red, _, seen, own = compare(module, mine, chosen)
                 count = collections.Counter(row[-1] for row in rows)
-                against = len(red) + sum(bool(count[word]) for word in AGAINST)
+                against = len(red) - len(own) + sum(bool(count[word]) for word in AGAINST)
                 reds += against
+                repair |= {name} if own else set()
                 totals.update(count)
                 got, wished = heard_of(module, seen, chosen)
                 heard, due = heard + got, due + wished
@@ -447,16 +472,32 @@ def hidden_counts(records_folder: Path, scene_folder: str, chosen: dict) -> tupl
                                        and state(three[0], seen[back], three[2], key) == "gone"
                                        for key in keys_of(*three)))
                 page.append("| %s | %s | %s | %d |" % (name, system, " | ".join(map(str, numbers)), against))
+        page += ["", "Hidden scenes to repair, not measured: %d." % len(repair)]
     except BaseException as error:  # noqa: BLE001  the message and the traceback can carry the text of a hidden scene
         reds += 1
         page.append("the hidden scenes could not be compared (%s)" % type(error).__name__)
-    return page, reds, {"measured": len(there), **{word: totals[word] for word in COUNTED}}, heard, due
+    counts = {"measured": len(there - repair), "to_repair": len(repair), **{word: totals[word] for word in COUNTED}}
+    return page, reds, counts, heard, due, twice
+
+
+def to_repair(records_folder: Path, scene_folder: str, chosen: dict) -> dict:
+    """{file of a hidden scene to repair: why, a line for each fault of a system}. The names and the words of a hidden
+    scene are in it: for the terminal of whoever writes the scenes, never for a file of a run."""
+    everything = records(records_folder)[0]
+    out = {}
+    # ``load`` names the hidden scenes in the order of their files
+    for path, (name, module) in zip(sorted(Path(scene_folder).glob("*.py")), scenes.load(hidden=scene_folder).items()):
+        why = ["%s: %s" % (system, text) for system in scenes.SYSTEMS
+               for text in compare(module, [t for t in everything if t["os"] == system and t["scene"] == name], chosen)[5]]
+        if why:
+            out[path.name] = why
+    return out
 
 
 def judged(root: Path, out: Path, more: list) -> tuple:
     """Writes the pages and ``verdict.json`` in ``out``; returns the public page and whether the table is red."""
     chosen = scenes.with_private(json.loads((HERE / "arms.json").read_text("utf-8")))
-    everything, stray = records(root)
+    everything, stray, twice = records(root)
     names = table_arms(chosen)
     summary, news, details, controls, measured = [], [], [], [], {}
     reds = ["- **RED** %d keys of the records belong to no trial" % stray] if stray else []
@@ -468,7 +509,7 @@ def judged(root: Path, out: Path, more: list) -> tuple:
         for name, module in scenes.load(chosen["scenes"]).items():
             mine, other = ([t for t in everything if t["os"] == one and t["scene"] == name]
                            for one in (system, "windows"))
-            rows, legend, red, control, seen = compare(module, mine, chosen)
+            rows, legend, red, control, seen, _ = compare(module, mine, chosen)
             measured[system, name] = seen
             count = collections.Counter(row[-1] for row in rows)
             totals.update(count)
@@ -516,13 +557,17 @@ def judged(root: Path, out: Path, more: list) -> tuple:
     reds += red
     hidden, of_hidden, failed_blocks = [], None, len(list(lines(root, "blocks.jsonl")))
     if more:
-        hidden, count, of_hidden, here, wished = hidden_counts(Path(more[0]), more[1], chosen)
-        got, due = got + here, due + wished
+        hidden, count, of_hidden, here, wished, again = hidden_counts(Path(more[0]), more[1], chosen)
+        got, due, twice = got + here, due + wished, twice + again
         failed_blocks += len(list(lines(Path(more[0]), "blocks.jsonl")))
         if count:
             reds.append("- **RED** hidden scenes: %d (the counts are below)" % count)
+        if not of_hidden["measured"]:
+            reds.append("- **RED** no hidden scene measured")
     elif chosen.get("hidden_sha"):
         reds.append("- **RED** hidden scenes asked and not measured")
+    if twice:
+        reds.append("- **RED** %d trials too many, under the key of another: what the two heard is mixed" % twice)
     if failed_blocks:
         reds.append("- **RED** %d launches of a browser failed (bench.log)" % failed_blocks)
     failed = any(line.startswith("- **RED**") for line in reds)

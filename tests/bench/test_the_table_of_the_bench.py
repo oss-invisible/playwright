@@ -144,10 +144,12 @@ def test_the_reds_of_a_reference_that_measures_nothing():
     for number, trial in enumerate(trials[0]):
         for event in trial["events"]:
             event.update(detail=1 + number % 2, print="h%d" % (number // 4))
-    reds = "\n".join(_compare(*trials, module=module)[2])
+    result = _compare(*trials, module=module)
+    reds = "\n".join(result[2])
     for text in ("did not hear `keyup`", "differs from itself: click@#go #1: detail", "compares nothing",
                  "`x` threw in every trial"):
         assert text in reds
+    assert result[5] == result[2]  # all of them are the scene's own: no form is needed to have them
 
 
 @pytest.mark.parametrize("words, red", [
@@ -166,7 +168,7 @@ def _write(records, name, trials):
     records.mkdir(exist_ok=True)
     rows: dict = {"trials": [], "heard": [], "requests": []}
     for number, trial in enumerate(trials):
-        key = str(number)
+        key = "%s.%d" % (name, number)
         rows["trials"].append(dict({k: v for k, v in trial.items() if k not in ("events", "requests")},
                                    key=key, scene=name))
         rows["heard"].append({"key": key, "events": trial["events"] or []})
@@ -180,10 +182,10 @@ def _both(trials):
 
 
 def _table(tmp_path, monkeypatch, trials, module=SCENE, hidden=None, **chosen):
-    """``main`` on the records of those trials: its exit code and the page. ``hidden``: the trials of one hidden scene;
-    ``chosen``: more of ``arms.json``."""
-    monkeypatch.setattr(compare.scenes, "load",
-                        lambda only=(), hidden=None: {"hidden-1": module} if hidden else {"a": module})
+    """``main`` on the records of those trials: its exit code and the page. ``hidden``: the trials of one hidden scene, or
+    {name: trials} of more; ``chosen``: more of ``arms.json``."""
+    secret = hidden if isinstance(hidden, dict) else {} if hidden is None else {"hidden-1": hidden}
+    monkeypatch.setattr(compare.scenes, "load", lambda only=(), hidden=None: dict.fromkeys(secret if hidden else ["a"], module))
     for name in ("GITHUB_STEP_SUMMARY", "BENCH_PRIVATE", "BENCH_OUT"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.chdir(tmp_path)
@@ -191,8 +193,10 @@ def _table(tmp_path, monkeypatch, trials, module=SCENE, hidden=None, **chosen):
     (tmp_path / "arms.json").write_text(json.dumps({"arms": ARMS, "scenes": [], "notes": [], **chosen}), "utf-8")
     _write(tmp_path / "records", "a", trials)
     argv = ["compare.py", str(tmp_path / "records")]
-    if hidden is not None:
-        _write(tmp_path / "opened", "hidden-1", hidden)
+    if secret:
+        (tmp_path / "opened").mkdir(exist_ok=True)
+        for name, found in secret.items():
+            _write(tmp_path / "opened" / name, name, found)
         argv += [str(tmp_path / "opened"), str(tmp_path)]
     monkeypatch.setattr(sys, "argv", argv)
     return compare.main(), (tmp_path / "table.md").read_text("utf-8")
@@ -226,6 +230,135 @@ def test_only_counts_leave_of_a_hidden_scene(tmp_path, monkeypatch):
         assert "| hidden-1 | %s | 0 | 0 | 1 | 0 | 0 | 0 |" % system in page
     assert TWO not in page and "request GET" not in page
     assert code == 0
+
+
+def _silent(arm, lost=EACH):
+    return _trials(arm, EACH - lost) + _trials(arm, lost, error="TimeoutError: x")
+
+
+#: A hidden scene that is wrong by itself: what the trials of the three arms of the table are.
+BROKEN = {
+    "the reference is silent": lambda: _silent("vero") + _trials("today") + _trials("form"),
+    "the reference misses some trials": lambda: _silent("vero", 6) + _trials("today") + _trials("form"),
+    "no arm reads the window": lambda: [t for arm in ("vero", "today", "form") for t in _trials(arm, inner=None)],
+    "the reference differs from itself":
+        lambda: _trials("vero", detail=[1, 2]) + _trials("today", detail=1) + _trials("form", detail=1)}
+
+
+@pytest.mark.parametrize("what", sorted(BROKEN))
+def test_a_hidden_scene_wrong_by_itself_is_to_repair_and_not_a_red(tmp_path, monkeypatch, what):
+    found = {"hidden-1": _both(BROKEN[what]()), "hidden-2": _both(_arms())}
+    code, page = _table(tmp_path, monkeypatch, _both(_arms()), hidden=found)
+    assert code == 0 and "**RED**" not in page
+    assert "Hidden scenes to repair, not measured: 1." in page
+    hidden = json.loads((tmp_path / "verdict.json").read_text("utf-8"))["hidden"]
+    assert (hidden["measured"], hidden["to_repair"]) == (1, 1)
+    # alone, nothing hidden was measured: that is not green
+    code, page = _table(tmp_path, monkeypatch, _both(_arms()), hidden={"hidden-1": found["hidden-1"]})
+    assert code == 1 and "- **RED** no hidden scene measured" in page
+    assert "- **RED** hidden scenes:" not in page
+
+
+@pytest.mark.parametrize("trials", [
+    _trials("vero") + _trials("today") + _silent("form"),
+    _trials("vero") + _silent("today") + _trials("form"),
+    _trials("vero") + _trials("today") + _trials("form", inner=None),
+    _silent("vero", 6) + _trials("today") + _silent("form"),
+    _silent("vero") + _trials("today", detail=1) + _trials("form", detail=2)],
+    ids=["the form is silent", "today is silent", "the form does not read the window",
+         "the form misses more than the reference", "the form differs and the reference is silent"])
+def test_what_is_against_the_form_stays_a_red_of_a_hidden_scene(tmp_path, monkeypatch, trials):
+    found = {"hidden-1": _both(trials), "hidden-2": _both(_arms())}
+    code, page = _table(tmp_path, monkeypatch, _both(_arms()), hidden=found)
+    assert code == 1 and "- **RED** hidden scenes: " in page
+
+
+def test_whoever_writes_the_hidden_scenes_is_told_which_and_why(tmp_path):
+    for name in ("zebra", "apple"):
+        (tmp_path / (name + ".py")).write_text(
+            "TRIALS = 8\nHEAR = MUST = ['click']\nPAGE = '<style>'\nREAD = []\n", "utf-8")
+    (tmp_path / "opened").mkdir()
+    for name, trials in (("hidden-1", _arms()), ("hidden-2", BROKEN["the reference is silent"]())):
+        _write(tmp_path / "opened" / name, name, _both(trials))
+    assert compare.to_repair(tmp_path / "opened", str(tmp_path), {"arms": ARMS}) == {"zebra.py": [
+        "%s: %d trials of %d of vero were not heard" % (system, EACH, EACH) for system in compare.scenes.SYSTEMS]}
+
+
+@pytest.mark.parametrize("hidden", [False, True])
+def test_two_trials_under_one_key_are_too_many(tmp_path, monkeypatch, hidden):
+    real = compare.records
+
+    def twice(root):
+        if (root.name == "opened") != hidden:
+            return real(root)
+        _write(root / "again", "hidden-1" if hidden else "a", _both(_arms()))  # a second job under the same keys
+        return real(root)
+
+    monkeypatch.setattr(compare, "records", twice)
+    code, page = _table(tmp_path, monkeypatch, _both(_arms()), hidden=_both(_arms()) if hidden else None)
+    assert code == 1 and "- **RED** %d trials too many, under the key of another" % (6 * EACH) in page
+
+
+def test_of_the_hidden_scenes_only_the_names_asked_for_are_loaded(tmp_path):
+    for name in ("apple", "zebra"):
+        (tmp_path / (name + ".py")).write_text("TRIALS = 2\nHEAR = MUST = []\nPAGE = '<style>'\n", "utf-8")
+    assert list(compare.scenes.load(["hidden-2"], hidden=str(tmp_path))) == ["hidden-2"]
+    # the scenes a run asks for by name are those of the bench: the hidden ones are all measured
+    assert list(compare.scenes.load(["key_letter"], hidden=str(tmp_path))) == ["hidden-1", "hidden-2"]
+
+
+def test_what_a_trial_leaves_open_is_closed_once_the_page_has_handed_over(tmp_path, monkeypatch):
+    browser = _load("browser")
+    monkeypatch.setattr(browser.time, "sleep", lambda seconds: None)
+    said: list = []
+
+    class Gestures:
+        stuck = False
+
+        def rest(self):
+            said.append("rest")
+
+        def goto(self, url):
+            said.append(url.split("/")[3])
+
+        def release(self):
+            if self.stuck:
+                raise RuntimeError("x")
+
+        def close_others(self):
+            said.append("close")
+
+    plan = {"records": str(tmp_path), "port": 1, "os": "linux", "arm": "vero", "machine": "1", "block": 0, "layout": "us"}
+    module = types.SimpleNamespace(POINTS={}, STEPS=[], TRIALS=4)
+    browser.trials(Gestures(), plan, {"a": module})
+    assert [one.split("?")[0] for one in said] == ["rest", "scene", "end", "close"] * 2
+    said.clear()
+    Gestures.stuck = True  # the page that cannot be left does not keep the others open
+    browser.trials(Gestures(), plan, {"a": module})
+    assert [one.split("?")[0] for one in said] == ["rest", "scene", "close"] * 2
+
+
+@pytest.mark.parametrize("extra", [[], ["tab", "window"]])
+def test_every_other_tab_and_window_is_closed_in_every_browser(extra):
+    browser = _load("browser")
+    said: list = []
+
+    def call(context, command, params):
+        said.append((command.split(":")[1], params.get("handle")))
+        return ["first", *extra]
+
+    retail = object.__new__(browser.Retail)
+    retail.session, retail.first = types.SimpleNamespace(call=call), "first"
+    retail.close_others()
+    closed = [step for handle in extra for step in (("SwitchToWindow", handle), ("CloseWindow", None))]
+    assert said == [("GetWindowHandles", None), *closed, *([("SwitchToWindow", "first")] if extra else [])]
+
+    said.clear()
+    page = types.SimpleNamespace(bring_to_front=lambda: said.append("front"))
+    others = [types.SimpleNamespace(close=lambda name=name: said.append(name)) for name in extra]
+    page.context = types.SimpleNamespace(pages=[page, *others])
+    browser.Ours(page).close_others()
+    assert said == ([*extra, "front"] if extra else [])
 
 
 def test_hidden_scenes_asked_and_not_measured_are_red(tmp_path, monkeypatch):
@@ -541,7 +674,7 @@ def test_a_change_of_anything_in_a_real_record_is_a_row_or_is_closed():
     intact, places, there = {}, {}, collections.defaultdict(list)
     for scene, module in modules.items():
         mine = [trial for trial in record if trial["scene"] == scene]
-        rows, _, reds, _, seen = compare.compare(module, mine, chosen)
+        rows, _, reds, _, seen, _ = compare.compare(module, mine, chosen)
         assert not reds and not {row[-1] for row in rows} & {"NEW", "gone", "changed"}, (scene, reds, rows)
         intact[scene] = [seen[name] for name in names]
         for arm in names:

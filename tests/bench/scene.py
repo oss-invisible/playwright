@@ -53,15 +53,17 @@ def with_private(chosen: dict) -> dict:
 
 def load(only=(), hidden=None) -> dict:
     """{name: module}. With a folder of hidden scenes (``hidden``, or ``BENCH_HIDDEN`` in the processes that measure them)
-    those are the scenes, all of them, and each is named by its place in the folder: the file names are private too."""
+    those are the scenes, each named by its place in the folder: the file names are private too. ``only`` chooses among
+    the names; of the hidden scenes it takes those names alone, what a run asks for by name are the others."""
     hidden = os.environ.get("BENCH_HIDDEN", "") if hidden is None else hidden
     if hidden:
         files = [("hidden-%d" % number, path) for number, path in enumerate(sorted(Path(hidden).glob("*.py")), 1)]
+        only = [name for name in only if name.startswith("hidden-")]
     else:
-        files = [(path.stem, path) for path in sorted((Path(__file__).parent / "scenes").glob("*.py"))
-                 if not only or path.stem in only]
-    missing = sorted(set(only) - {name for name, _ in files}) if not hidden else []
+        files = [(path.stem, path) for path in sorted((Path(__file__).parent / "scenes").glob("*.py"))]
+    missing = sorted(set(only) - {name for name, _ in files})
     assert not missing, "scenes that are not there: %s" % ", ".join(missing)
+    files = [(name, path) for name, path in files if not only or name in only]
     out = {}
     for name, path in files:
         spec = importlib.util.spec_from_file_location("bench_scene_" + name.replace("-", "_"), path)

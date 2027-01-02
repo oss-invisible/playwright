@@ -72,6 +72,7 @@ class Retail:
         self.driver = RetailDriver(session)
         self.hand = hand()
         self.driver.goto(url)  # the toolbars of a page of a site, not of the start page
+        self.first = session.call("content", "WebDriver:GetWindowHandle", {})["value"]
         self.origin = self._size_the_content()
         to_the_front()
         self.at = None
@@ -126,6 +127,16 @@ class Retail:
     def goto(self, url: str) -> None:
         self.driver.goto(url)
 
+    def close_others(self) -> None:
+        """Every tab and window but the one of the trials."""
+        handles = self.session.call("content", "WebDriver:GetWindowHandles", {})
+        others = [handle for handle in handles if handle != self.first]
+        for handle in others:
+            self.session.call("content", "WebDriver:SwitchToWindow", {"handle": handle, "focus": True})
+            self.session.call("content", "WebDriver:CloseWindow", {})
+        if others:
+            self.session.call("content", "WebDriver:SwitchToWindow", {"handle": self.first, "focus": True})
+
     def _press(self, hold: int) -> None:
         self.hand.button(True)
         time.sleep(hold / 1000.0)
@@ -174,6 +185,13 @@ class Ours:
 
     def goto(self, url: str) -> None:
         self.page.goto(url)
+
+    def close_others(self) -> None:
+        others = [page for page in self.page.context.pages if page is not self.page]
+        for page in others:
+            page.close()
+        if others:
+            self.page.bring_to_front()
 
     def click(self, name: str, hold: int) -> None:
         self.page.click("#" + name, delay=hold)
@@ -282,6 +300,12 @@ def trials(gestures, plan, wanted: dict) -> None:
             try:
                 gestures.release()
                 gestures.goto(site + "/end")
+            except Exception as error:  # noqa: BLE001
+                print("::warning::%s: %s" % (name, brief(error)))
+            # a tab or a window that a trial leaves in front takes the gestures of the next ones; closed only now that the
+            # page has handed over what it heard: the closing is no part of the measure
+            try:
+                gestures.close_others()
             except Exception as error:  # noqa: BLE001
                 print("::warning::%s: %s" % (name, brief(error)))
     time.sleep(0.5)
