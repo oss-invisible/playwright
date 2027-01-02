@@ -49,6 +49,8 @@ class _Files:
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"  # of HTTP/1.0 Firefox takes a body cut short as whole
+
             def log_message(self, *args):
                 pass
 
