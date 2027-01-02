@@ -1,8 +1,8 @@
 name: probe-a-download-e2e
 
-# A measurement, never merged: the e2e of the package that touch a download, the download cases of the upstream suite and
-# the close of a browser after a download, on the engine already built with the downloads of the line and with those of the
-# form, on two systems. Only names of tests and numbers leave the machine.
+# A measurement, never merged: the e2e of the package that touch a download, the download cases of the upstream suite, the
+# check a program goes through after it is downloaded (ours and retail) and the node tests of the engine, on the engine
+# already built with the forms of the downloads, on two systems. Only names of tests and numbers leave the machine.
 
 on:
   push:
@@ -20,23 +20,25 @@ env:
   SEAL_TAG: firefox-80
   CORE_REF: 16121285ee660a98c6a9cc41c5e490cff9d3a67f
   MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"
-  VARIANTS_SHA: 7e823946af30fab3b4300df959ecbf1e0a7bb433
+  VARIANTS_SHA: 81bc904f3b006d7b4a3d0b3b1281935fc6d68486
 
 jobs:
   a:
     name: ${{ matrix.kind }} ${{ matrix.leg }} ${{ matrix.arm }}
     runs-on: ${{ matrix.leg == 'win-x86_64' && 'windows-latest' || 'ubuntu-24.04' }}
-    timeout-minutes: ${{ matrix.kind == 'two' && 40 || 14 }}
+    timeout-minutes: ${{ matrix.kind == 'e2e' && 30 || 14 }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {leg: linux-x86_64, arm: form3, kind: suite}
-          - {leg: win-x86_64, arm: form3, kind: suite}
+          - {leg: linux-x86_64, arm: form5, kind: suite}
+          - {leg: win-x86_64, arm: form5, kind: suite}
           - {leg: linux-x86_64, arm: form3, kind: e2e}
           - {leg: win-x86_64, arm: form3, kind: e2e}
-          - {leg: linux-x86_64, arm: line form form3, kind: two}
-          - {leg: win-x86_64, arm: line form form3, kind: two}
+          - {leg: linux-x86_64, arm: form5, kind: e2e}
+          - {leg: win-x86_64, arm: form5, kind: e2e}
+          - {leg: linux-x86_64, arm: form3 form4, kind: h}
+          - {leg: win-x86_64, arm: form3 form4, kind: h}
     env:
       TEMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ matrix.leg == 'win-x86_64' && 'D:\a\_temp' || '/tmp' }}
@@ -68,6 +70,10 @@ jobs:
             local-requirements.txt
             requirements.txt
           sparse-checkout-cone-mode: false
+      - name: The retail Firefox
+        if: matrix.kind != 'suite'
+        uses: ./.github/actions/retail-firefox
+        timeout-minutes: 10
       - name: A read token for the archive
         id: read
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
@@ -155,7 +161,7 @@ jobs:
           code=$?
           set -e
           rm -f "$RUNNER_TEMP/variants.json"
-          allowed='^(line|form|form3): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
+          allowed='^(form3|form4|form5): (count ok|count differs|not applied \([A-Za-z]+\))\r?$'
           grep -E "$allowed" "$RUNNER_TEMP/copies.out" || true
           echo "other lines held back: $(grep -cvE "$allowed" "$RUNNER_TEMP/copies.out" || true)"
           [ "$code" = 0 ]
@@ -168,6 +174,8 @@ jobs:
             echo "INVPW_BINARY_PATH=$exe" >> "$GITHUB_ENV"
             echo "STEALTHFOX_E2E_BINARY=$exe" >> "$GITHUB_ENV"
             echo "INVISIBLE_SEAL_FILE=$seal" >> "$GITHUB_ENV"
+            echo "EXE_$arm=$exe" >> "$GITHUB_ENV"
+            echo "SEAL_$arm=$seal" >> "$GITHUB_ENV"
           done
           python scripts/ci_lab_geoip.py build --pin ci/geoip.json
           python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
@@ -180,7 +188,7 @@ jobs:
         run: python tests/_runner_animations.py
       - name: The e2e of the downloads
         if: matrix.kind == 'e2e'
-        timeout-minutes: 11
+        timeout-minutes: 20
         shell: bash
         env:
           TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
@@ -189,7 +197,7 @@ jobs:
           set -uo pipefail
           set +e
           files=()
-          for f in test_downloads_after_the_close_answer_as_stock_e2e test_a_download_is_saved_checked_and_ended_by_firefox_e2e; do files+=("tests/$f.py"); done
+          for f in test_downloads_after_the_close_answer_as_stock_e2e test_a_download_is_saved_checked_and_ended_by_firefox_e2e test_download_is_intercepted_e2e test_a_tiny_download_on_a_served_browser_is_saved_e2e test_popup_destinations_e2e test_what_the_client_has_when_a_page_is_born_e2e test_a_popup_of_a_download_reads_no_url_as_on_stock_e2e test_fission_frames_dialogs_downloads_popups_e2e test_load_of_many_browsers_e2e test_an_engine_that_is_killed_ends_the_browser_e2e test_no_first_click_is_lost_while_a_served_browser_serves_many_clients_e2e test_the_ordinary_loads_of_a_page_are_not_held_back_e2e test_the_tap_tells_what_juggler_tells_e2e; do files+=("tests/$f.py"); done
           : > tests.log
           common=(-o addopts= -o junit_family=xunit2 -v -p no:cacheprovider -p no:rerunfailures --timeout 300 --timeout-method thread)
           run() {  # label, minutes, then the arguments of pytest
@@ -205,8 +213,8 @@ jobs:
               echo "TEST $label passed seen $(grep -cE 'PASSED +tests/' "$RUNNER_TEMP/$label.pytest")" >> tests.log
             fi
           }
-          run parallel 7m -m "not wall_clock" -n 4 --dist loadfile --max-worker-restart 0
-          run alone 3m -m "wall_clock"
+          run parallel 13m -m "not wall_clock" -n 4 --dist loadfile --max-worker-restart 0
+          run alone 6m -m "wall_clock"
           grep -E '^(TEST|HEARD) ' tests.log | cut -c1-1000
           python - >> tests.log <<'PY'
           import glob, os, re, xml.etree.ElementTree as ET
@@ -263,9 +271,9 @@ jobs:
           python probe/d1/junit_lines.py "$report" suite --whole >> tests.log 2>&1 || echo "TEST suite no report" >> tests.log
           grep -E '^(TEST|HEARD) ' tests.log | cut -c1-1000
           true
-      - name: Two contexts, the kinds of attachment, the next launch
-        if: matrix.kind == 'two'
-        timeout-minutes: 32
+      - name: A program downloaded, the log of its reputation check, ours and retail
+        if: matrix.kind == 'h'
+        timeout-minutes: 8
         shell: bash
         env:
           TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
@@ -273,17 +281,73 @@ jobs:
         run: |
           set -uo pipefail
           set +e
-          copies="$RUNNER_TEMP/copies"
-          if [ "$RUNNER_OS" = Windows ]; then copies="$(cygpath -w "$copies")"; fi
-          cmd=(python probe/d1/two.py "$copies" $ARMS)
-          if [ "$RUNNER_OS" != Windows ]; then cmd=(dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}"); fi
-          timeout 31m "${cmd[@]}" > "$RUNNER_TEMP/two.out" 2>&1
-          echo "TEST two exit $?" > tests.log
-          grep '^HEARD ' "$RUNNER_TEMP/two.out" | cut -c1-300 | tee -a tests.log
-          grep -oE '[A-Za-z]+(Error|Exception)' "$RUNNER_TEMP/two.out" | sort | uniq -c
+          : > tests.log
+          run() {  # label, then the arguments of the script
+            local label="$1"
+            shift
+            local cmd=(python probe/d1/h.py "$@")
+            if [ "$RUNNER_OS" != Windows ]; then cmd=(dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "${cmd[@]}"); fi
+            timeout 3m "${cmd[@]}" > "$RUNNER_TEMP/$label.out" 2>&1
+            echo "TEST $label exit $?" >> tests.log
+            grep '^ROW ' "$RUNNER_TEMP/$label.out" | grep -viE 'juggler|chrome://|resource://' | cut -c1-400 | tee -a tests.log
+            grep -oE '[A-Za-z]+(Error|Exception)' "$RUNNER_TEMP/$label.out" | sort | uniq -c
+          }
+          for arm in $ARMS; do
+            exe="EXE_$arm"
+            seal="SEAL_$arm"
+            INVPW_BINARY_PATH="${!exe}" INVISIBLE_SEAL_FILE="${!seal}" run "$arm" ours "$arm"
+          done
+          run retail retail
+          grep '^TEST ' tests.log
           true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: a-${{ matrix.kind }}-${{ matrix.leg }}
+          path: tests.log
+  node:
+    name: node tests on the trees
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: A read token for the trees
+        id: texts
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+      - name: The trees
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: oss-invisible/engine
+          ref: ${{ env.VARIANTS_SHA }}
+          token: ${{ steps.texts.outputs.token }}
+          path: d1-data
+          sparse-checkout: |
+            probe-data/d1-node.tar.gz
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+          fetch-depth: 1
+      - name: The node tests
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/trees"
+          tar xzf d1-data/probe-data/d1-node.tar.gz -C "$RUNNER_TEMP/trees"
+          rm -rf d1-data
+          node --version
+          python3 probe/d1/node.py "$RUNNER_TEMP/trees" | tee tests.log
+          rm -rf "$RUNNER_TEMP/trees"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: node
           path: tests.log

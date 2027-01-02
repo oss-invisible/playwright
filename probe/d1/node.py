@@ -1,16 +1,20 @@
-"""The node tests of the engine on two trees of it, one process a file. Only names of files and numbers leave.
+"""The node tests of the engine on several trees of it, one process a file. Only numbers and a short hash of the name of a red
+file leave the machine.
 
-    python probe/d1/node.py <folder with line/, form/ and formred/>
+    python probe/d1/node.py <folder with line/, form/, formred/ and nofallback/>
 
-formred is the form before the veto with the new proof: only that proof is run there.
+formred is the form before the answer to the question of the reputation check with the new proof: only that proof is run there.
 """
 from __future__ import annotations
 
 import concurrent.futures
+import hashlib
 import re
 import subprocess
 import sys
 from pathlib import Path
+
+PROOF = "a_download_is_saved_by_firefox_where_the_client_says.test.mjs"
 
 
 def one(file):
@@ -26,15 +30,16 @@ def one(file):
 
 
 def main(root):
-    for arm in ("line", "form", "formred"):
-        named = "a_download_is_saved_*.test.mjs" if arm == "formred" else "*.test.mjs"
-        files = sorted(Path(root, arm, "juggler", "tests").glob(named))
+    for arm in ("line", "form", "formred", "nofallback"):
+        files = sorted(Path(root, arm, "juggler", "tests").glob(PROOF if arm == "formred" else "*.test.mjs"))
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             done = list(pool.map(one, files))
         for name, code, count, cases in done:
-            if code != 0 or count.get("fail"):
-                print("ROW node %s red %s code=%s pass=%d fail=%d cases=%s" % (
-                    arm, name, code, count.get("pass", 0), count.get("fail", 0), ",".join(cases[:12])))
+            proof = " proof" if name == PROOF else ""
+            if code != 0 or count.get("fail") or proof:
+                print("ROW node %s%s file=%s code=%s pass=%d fail=%d cases=%s" % (
+                    arm, proof, hashlib.sha1(name.encode()).hexdigest()[:8], code, count.get("pass", 0), count.get("fail", 0),
+                    ",".join(cases[:12])))
         total = lambda k: sum(c.get(k, 0) for _, _, c, _ in done)
         print("ROW node %s files=%d pass=%d fail=%d skipped=%d red_files=%d" % (
             arm, len(files), total("pass"), total("fail"), total("skipped"),
