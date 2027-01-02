@@ -1,18 +1,39 @@
 {
- "engine_run": "53170999414",
- "seal_tag": "firefox-80",
- "core": "16121285ee660a98c6a9cc41c5e490cff9d3a67f",
- "data_sha": "9e2d60be180eb0bbabde12c5c0cbe8586ff590d5",
- "arms": [
-  {"name": "vero", "kind": "retail", "hand": "system"},
-  {"name": "today", "kind": "ours", "hand": "client", "juggler": "today"},
-  {"name": "form", "kind": "ours", "hand": "client", "juggler": "today", "core": "", "package": ""},
-  {"name": "broken", "kind": "broken", "hand": "client", "table": false}
- ],
- "questions": [],
- "scenes": [],
- "notes": [
-  "engine of today and of the form: run 52180600477 of 27/12, its two archives kept in run 53170999414.",
-  "on Linux the retail arm is Mozilla's Linux build: a difference there may be the convergence to Windows."
- ]
+  "engine_run": "53170999414",
+  "seal_tag": "firefox-80",
+  "core": "16121285ee660a98c6a9cc41c5e490cff9d3a67f",
+  "data_sha": "5871a94713b9281e404700e6250ee5f0f2cef645",
+  "arms": [
+    {
+      "name": "vero",
+      "kind": "retail",
+      "hand": "system"
+    },
+    {
+      "name": "today",
+      "kind": "ours",
+      "hand": "client",
+      "juggler": "today"
+    },
+    {
+      "name": "form",
+      "kind": "ours",
+      "hand": "client",
+      "juggler": "form",
+      "core": "9bf7d50da1b1dc58cc3c201c6291835197b847ca",
+      "package": "9e6c9e2b2c3a26da1202b7f22f8accc4b5f373cf"
+    },
+    {
+      "name": "broken",
+      "kind": "broken",
+      "hand": "client",
+      "table": false
+    }
+  ],
+  "questions": [],
+  "scenes": [],
+  "notes": [
+    "engine of today and of the form: run 52180600477 of 27/12, its two archives kept in run 53170999414.",
+    "on Linux the retail arm is Mozilla's Linux build: a difference there may be the convergence to Windows."
+  ]
 }
