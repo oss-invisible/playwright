@@ -3,37 +3,37 @@
   "bytes": 5303,
   "certificates": 3,
   "file": "chain.pem",
-  "leaf_not_after": "2027-01-23",
+  "leaf_not_after": "2027-02-12",
   "leaf_subject": "CN=remote-settings.content-signature.mozilla.org,OU=Cloud Services,O=Mozilla Corporation,L=Mountain View,ST=California,C=US",
-  "sha256": "4a06216843a51a9f4b219c958c7cd30a354999f8bd6cb70bb29530073e5ddce0"
+  "sha256": "cd808ef2559d03b84e8e81e8d345ebba1eadf964f09d3a5a435186096ea96640"
  },
  "collections": {
   "nimbus-desktop-experiments": {
-   "bytes": 1183293,
+   "bytes": 1112101,
    "file": "nimbus-desktop-experiments.changeset.json.gz",
-   "records": 321,
-   "records_canonical_sha256": "20538c3455dbf78173181b4a3bea830013a97bcdc46bf2116b02412946b4d9ae",
-   "sha256": "f28b15d48f5b02dce5d1fbeaa8a285c3a573fc516ea07274b0ae7209f158921a",
-   "timestamp": 1797373647691,
+   "records": 309,
+   "records_canonical_sha256": "b3623964ab52fd3db8f48582e8838daf33152dc4f7410075b3e69e534722e388",
+   "sha256": "368af109f612833d80868e70b7c262115a3144c55ff5465d7ac48894fe2577ee",
+   "timestamp": 1798743924231,
    "x5u": [
-    "https://content-signature-2.cdn.mozilla.net/g/chains/202402/remote-settings.content-signature.mozilla.org-2027-01-23-18-04-37.chain",
-    "https://content-signature-2.cdn.mozilla.net/g/chains/202402/remote-settings.content-signature.mozilla.org-2027-01-23-18-04-37.chain"
+    "https://content-signature-2.cdn.mozilla.net/g/chains/202402/remote-settings.content-signature.mozilla.org-2027-02-12-18-04-47.chain",
+    "https://content-signature-2.cdn.mozilla.net/g/chains/202402/remote-settings.content-signature.mozilla.org-2027-02-12-18-04-47.chain"
    ]
   },
   "nimbus-secure-experiments": {
-   "bytes": 32776,
+   "bytes": 31153,
    "file": "nimbus-secure-experiments.changeset.json.gz",
-   "records": 19,
-   "records_canonical_sha256": "81edb15c1ef53cfde4a5455ee6eb797c8cd781961637b61ed1261515dafbc04e",
-   "sha256": "0e3f811a3246bd1d6f37046d95324ccbdbfc87125dc4b4c61902b4a30e66e9b3",
-   "timestamp": 1797004294717,
+   "records": 18,
+   "records_canonical_sha256": "7c36928d7e1b479e398e71e188344a3ad505e820539a8db6798dd6582d1b1cd5",
+   "sha256": "d8b806c060d6d00c1c546766b54cf1642ff99f8b0c06c6cc5afd28aced616ed4",
+   "timestamp": 1797523665338,
    "x5u": [
-    "https://content-signature-2.cdn.mozilla.net/g/chains/202402/remote-settings.content-signature.mozilla.org-2027-01-23-18-04-37.chain",
-    "https://content-signature-2.cdn.mozilla.net/g/chains/202402/remote-settings.content-signature.mozilla.org-2027-01-23-18-04-37.chain"
+    "https://content-signature-2.cdn.mozilla.net/g/chains/202402/remote-settings.content-signature.mozilla.org-2027-02-12-18-04-47.chain",
+    "https://content-signature-2.cdn.mozilla.net/g/chains/202402/remote-settings.content-signature.mozilla.org-2027-02-12-18-04-47.chain"
    ]
   }
  },
  "format": "nimbus-rs-record/1",
- "read_date": "2026-12-16",
+ "read_date": "2027-01-02",
  "source": "https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/<collection>/changeset?_expected=0"
 }

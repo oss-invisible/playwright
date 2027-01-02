@@ -1,6 +1,6 @@
 """The pinned record of Nimbus that the dual-stack lab serves, and what is checked of it (``tests/data/nimbus_rs``).
 
-Nimbus reads two Remote Settings collections, ``nimbus-desktop-experiments`` and ``nimbus-secure-experiments``. The files are what the production server answered on 2026-12-16 for
+Nimbus reads two Remote Settings collections, ``nimbus-desktop-experiments`` and ``nimbus-secure-experiments``. The files are what the production server answered on 2027-01-02 for
 ``/buckets/main/collections/<collection>/changeset?_expected=0``: the whole body (``timestamp``, ``metadata`` with the signature and its ``x5u``, ``changes``), gzip-compressed with no file time so that the
 bytes of the archive are the same on every machine. ``chain.pem`` is the certificate chain that ``x5u`` names (the signature of a collection is verified against it, and against Mozilla's own root, which the browser holds). ``PINNED.json``
 holds, for each file, the timestamp, the number of records, the sha256 of the bytes and the sha256 of the canonical JSON of the records (the ``changes`` sorted by ``id``, written with sorted keys,
