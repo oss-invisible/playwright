@@ -53,17 +53,20 @@ behaviour. You can spoof every string on the page and still be running measurabl
 differently from the thing you claim to be - [the same value-versus-output gap](renderer-string-vs-render.md)
 that cost us a WebGL renderer flag before it cost us this one.
 
-## Fix one: attach without entering debug mode
+## Fix one: take no debuggee
 
-The debugger does not actually need debug mode for what an automation driver uses it
-for. Evaluating code in a realm and holding references to values work without it; what
-needs it is stepping, breakpoints and the hooks that fire on every call.
+The debugger does not need a debuggee for what an automation driver uses it for.
+Evaluating code in a realm and holding references to values work without one; what
+needs one is stepping, breakpoints and the hooks that fire on every call.
 
-So the engine gained a flag. When it is set, the realm is never marked as a debuggee:
-the JIT stays on, the slow paths stay off, and evaluation still works because that path
-never consulted the flag in the first place.
+So the driver asks for a reference to the page's global
+(`Debugger.prototype.makeGlobalObjectReference`), which is how Mozilla's own WebDriver
+BiDi reaches a page, and never adds it as a debuggee: the JIT stays on, the slow paths
+stay off, and evaluation still works.
 
-Result: `developer_tools: false`, on every session we measured afterwards.
+The first version of this fix was a flag in the engine that left a debuggee unmarked,
+and with it the service said `developer_tools: false` on every session we measured
+afterwards. Taking no debuggee needs nothing added to the engine.
 
 ## Fix two: the stack traces said too much
 
@@ -86,17 +89,16 @@ is the whole technique.
 
 ## Fix three: attached but invisible
 
-Even with debug mode skipped, the debugger was still being registered in the realm's
-internal list of debuggers, which meant `hasDebuggers()` was true.
+With the flag, debug mode was skipped but the debugger was still registered in the
+realm's internal list of debuggers, which meant `hasDebuggers()` was true.
 
 That state is not readable from JavaScript. It did, however, keep two engine paths alive
 that are not gated on debug mode: a notification on every major garbage collection, and
 allocation sampling. So a page realm remained distinguishable from one that had never
 been debugged, on an axis nobody was looking at yet.
 
-The fix registers the debugger everywhere it is needed for the driver to work and not in
-the list that flips that flag. The realm is now indistinguishable from a never-debugged
-one.
+With no debuggee there is nothing to register: the realm never enters that list, and
+it is the realm of a page that was never debugged.
 
 This is the sort of thing that is easy to dismiss as theoretical. We fixed it because
 the previous three had all been theoretical right up until something measured them.
@@ -207,8 +209,8 @@ invisible in a property dump.
   and on stack contents, which is how all four leaks on this page were found and closed.
 - SpiderMonkey source: [`Realm::setIsDebuggee()`](https://searchfox.org/mozilla-central/source/js/src/vm/Realm.cpp)
   and [`Realm::hasDebuggers()`](https://searchfox.org/mozilla-central/source/js/src/vm/Realm.h),
-  retrieved 2026-08-28, for the debuggee flag fix one clears and the debugger-list
-  check fix three found still set.
+  retrieved 2026-08-28, for the debuggee flag fix one never sets and the debugger-list
+  check fix three describes.
 - Mozilla's [`Debugger.Frame.prototype.eval` reference](https://firefox-source-docs.mozilla.org/devtools-user/debugger-api/debugger.frame/index.html)
   and the [`Debugger.Source` introduction-type list](https://searchfox.org/mozilla-central/source/js/src/doc/Debugger/Debugger.Source.md),
   retrieved 2026-08-28, for the `debugger eval code` label and the `debugger eval`

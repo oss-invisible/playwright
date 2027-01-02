@@ -127,8 +127,8 @@ property to read. It is
 [why a fingerprinting service can report developer tools with none open](debugger-timing-detection.md).
 Whether the driver spoke CDP, BiDi or Juggler to attach makes no difference to the
 resulting distribution; what matters is whether the engine was left in that mode.
-This project's fix was to attach without entering debug mode at all, so the JIT
-stays on. That is an engine change, and it would be exactly as necessary under BiDi.
+This project's driver takes no debuggee at all, so the JIT stays on. Mozilla's own
+WebDriver BiDi reaches a page the same way: the choice is the driver's, not the wire's.
 
 The second is injected globals and touched built-ins. If a driver runs a helper in
 the page's own realm before the page loads, and that helper touches `JSON`,
